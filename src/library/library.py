@@ -134,11 +134,11 @@ class Library:
     def rescan(
             self, *,
             # params:
-            folder_skip_if_incompatible:   bool = False,
-            folder_skip_if_missing:        bool = False,
-            folder_create_if_missing:      bool = True,
-            folder_fill_missing_fields:    bool = True,
-            folder_discard_unknown_fields: bool = True,
+            skip_if_incompatible:   bool = False,
+            skip_if_missing:        bool = False,
+            create_if_missing:      bool = True,
+            fill_missing_fields:    bool = True,
+            discard_unknown_fields: bool = True,
             # sys:
             _recache: bool = True
     ) -> None:
@@ -152,11 +152,11 @@ class Library:
         self.folders_load(
             *folder_names,
 
-            folder_skip_if_incompatible=folder_skip_if_incompatible,
-            folder_skip_if_missing=folder_skip_if_missing,
-            folder_create_if_missing=folder_create_if_missing,
-            folder_fill_missing_fields=folder_fill_missing_fields,
-            folder_discard_unknown_fields=folder_discard_unknown_fields,
+            skip_if_incompatible=skip_if_incompatible,
+            skip_if_missing=skip_if_missing,
+            create_if_missing=create_if_missing,
+            fill_missing_fields=fill_missing_fields,
+            discard_unknown_fields=discard_unknown_fields,
             _recache=_recache
         )
 
@@ -164,7 +164,7 @@ class Library:
     def load_cache(
             self, *,
             # param(s):
-            folder_skip_if_missing: bool = True
+            skip_if_missing: bool = True
     ) -> None:
         if not self.paths.cached_json.is_file():
             return
@@ -175,8 +175,8 @@ class Library:
         self.folders_load(
             *folder_names,
 
-            folder_skip_if_missing=folder_skip_if_missing,
-            folder_create_if_missing=False, # don't try to recreate removed/renamed/etc dirs
+            skip_if_missing=skip_if_missing,
+            create_if_missing=False, # don't try to recreate removed/renamed/etc dirs
             _recache=True
         )
 
@@ -219,11 +219,11 @@ class Library:
     def folders_load(
             self, *folder_names: str,
             # params:
-            folder_skip_if_incompatible:   bool = False,
-            folder_skip_if_missing:        bool = False,
-            folder_create_if_missing:      bool = True,
-            folder_fill_missing_fields:    bool = False,
-            folder_discard_unknown_fields: bool = False,
+            skip_if_incompatible:   bool = False,
+            skip_if_missing:        bool = False,
+            create_if_missing:      bool = True,
+            fill_missing_fields:    bool = False,
+            discard_unknown_fields: bool = False,
             # sys:
             _recache: bool = True
     ) -> set[Folder]:
@@ -232,11 +232,11 @@ class Library:
             for name in set(folder_names):
                 folder = self._folder_load(
                     name,
-                    folder_skip_if_incompatible=folder_skip_if_incompatible,
-                    folder_skip_if_missing=folder_skip_if_missing,
-                    folder_create_if_missing=folder_create_if_missing,
-                    folder_fill_missing_fields=folder_fill_missing_fields,
-                    folder_discard_unknown_fields=folder_discard_unknown_fields,
+                    skip_if_incompatible=skip_if_incompatible,
+                    skip_if_missing=skip_if_missing,
+                    create_if_missing=create_if_missing,
+                    fill_missing_fields=fill_missing_fields,
+                    discard_unknown_fields=discard_unknown_fields,
                     _recache=False # recache once at end
                 )
                 if folder is not None:
@@ -249,9 +249,9 @@ class Library:
     def folders_create(
             self, *metas: Meta | None,
             # params:
-            folder_skip_collisions:   bool = False, # overrides all other collision handling
-            folder_rename_collisions: bool = True,
-            folder_allow_overwrite:   bool = True, # does nothing by default until folder_rename_collisions is disabled
+            skip_collisions:   bool = False, # overrides all other collision handling
+            rename_collisions: bool = True,
+            allow_overwrite:   bool = True, # does nothing by default until rename_collisions is disabled
             refresh_meta:             bool = False,
             # sys:
             _recache: bool = True
@@ -261,9 +261,9 @@ class Library:
             for meta in metas:
                 folder = self._folder_create(
                     meta,
-                    folder_skip_collisions=folder_skip_collisions,
-                    folder_rename_collisions=folder_rename_collisions,
-                    folder_allow_overwrite=folder_allow_overwrite,
+                    skip_collisions=skip_collisions,
+                    rename_collisions=rename_collisions,
+                    allow_overwrite=allow_overwrite,
                     refresh_meta=refresh_meta,
                     _recache=False
                 )
@@ -313,11 +313,11 @@ class Library:
     def _folder_load(
             self, folder_name: str, *,
             # params:
-            folder_skip_if_incompatible:   bool,
-            folder_skip_if_missing:        bool,
-            folder_create_if_missing:      bool,
-            folder_fill_missing_fields:    bool,
-            folder_discard_unknown_fields: bool,
+            skip_if_incompatible:   bool,
+            skip_if_missing:        bool,
+            create_if_missing:      bool,
+            fill_missing_fields:    bool,
+            discard_unknown_fields: bool,
             # sys:
             _recache: bool = True
     ) -> Folder | None:
@@ -331,15 +331,15 @@ class Library:
             try:
                 meta = Meta.deserialize(
                     meta_raw,
-                    discard_unknown_fields=folder_discard_unknown_fields,
-                    repair_with_defaults=folder_fill_missing_fields,
+                    discard_unknown_fields=discard_unknown_fields,
+                    repair_with_defaults=fill_missing_fields,
                     uid_generator=self._uid_generate
                 )
             except TypeError:
-                if folder_skip_if_incompatible:
+                if skip_if_incompatible:
                     return None
                 raise
-            meta_changed = folder_fill_missing_fields
+            meta_changed = fill_missing_fields
 
             # fix potential folder/meta name mismatch
             if meta.name != folder_name:
@@ -356,12 +356,12 @@ class Library:
             folder = Folder(meta, path_folder, path_meta)
         else:
             # meta does not exist
-            if folder_skip_if_missing: return None
-            if not folder_create_if_missing:
+            if skip_if_missing: return None
+            if not create_if_missing:
                 raise FileNotFoundError(
                     f"Attempted to load the folder "
                     f"{folder_name!r} which has no metadata, "
-                    f"but folder_skip_if_missing and folder_create_if_missing were disabled."
+                    f"but skip_if_missing and create_if_missing were disabled."
                 )
 
             # init new folder
@@ -369,9 +369,9 @@ class Library:
                 Meta(name=folder_name, uid=self._uid_generate()),
 
                 # since no meta exists, renaming is not necessary, and overwrite/refreshing is ok
-                folder_skip_collisions=False,
-                folder_rename_collisions=False,
-                folder_allow_overwrite=True,
+                skip_collisions=False,
+                rename_collisions=False,
+                allow_overwrite=True,
                 refresh_meta=True,
 
                 _recache=_recache,
@@ -386,9 +386,9 @@ class Library:
     def _folder_create(
             self, meta: Meta | None, *,
             # params:
-            folder_skip_collisions:   bool,
-            folder_rename_collisions: bool,
-            folder_allow_overwrite:   bool,
+            skip_collisions:   bool,
+            rename_collisions: bool,
+            allow_overwrite:   bool,
             refresh_meta:             bool,
             # sys:
             _recache: bool = True
@@ -400,29 +400,29 @@ class Library:
 
         # handle collisions
         if path_folder.is_dir():
-            if folder_skip_collisions:
+            if skip_collisions:
                 return None
-            if folder_rename_collisions:
+            if rename_collisions:
                 # e.g. "Untitled (3)"
                 name_valid = FileSystem.make_valid_subdir_name(self.paths.root, meta.name)
                 meta = evolve(meta, name=name_valid)
                 path_folder = self.paths.folder_root(meta.name)
-            elif not folder_allow_overwrite:
+            elif not allow_overwrite:
                 raise FileExistsError(
                     f"Attempted to create the folder "
                     f"{meta.name!r} which already exists, "
-                    f"but folder_rename_collisions and folder_allow_overwrite were disabled."
+                    f"but rename_collisions and allow_overwrite were disabled."
                 )
 
         path_meta = self.paths.folder_meta_json(path_folder)
 
         # verify meta nonexistence
         if path_meta.is_file():
-            if not folder_allow_overwrite:
+            if not allow_overwrite:
                 raise FileExistsError(
                     f"Attempted to create the folder "
                     f"{meta.name!r} which already has metadata, "
-                    f"but folder_allow_overwrite was disabled."
+                    f"but allow_overwrite was disabled."
                 )
 
         if meta.uid in self._folders:
