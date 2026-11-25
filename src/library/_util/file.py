@@ -1,12 +1,12 @@
 # dep
 
+import json
+
 from datetime import datetime
 from os       import PathLike
 from pathlib  import Path
 from typing   import Any
 
-import json
-import sys
 from errno import EEXIST, ENOTEMPTY
 
 
@@ -58,13 +58,10 @@ class FileSystem:
     @classmethod
     def get_date_created(cls, file: SomePath) -> datetime:
         stat, ts = Path(file).stat(), None
-        if sys.platform == "win32":
+        try:
+            ts = stat.st_birthtime
+        except AttributeError:
             ts = stat.st_ctime
-        else:
-            try:
-                ts = stat.st_birthtime
-            except AttributeError:
-                ts = stat.st_ctime
         return datetime.fromtimestamp(ts)
 
     @classmethod

@@ -3,7 +3,7 @@
 from functools import wraps
 
 
-# helper(s)
+# state helper(s)
 
 def requires_active(method):
     @wraps(method)

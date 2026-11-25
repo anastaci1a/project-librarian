@@ -11,7 +11,40 @@ from typing          import Any, TypeAliasType, TypeGuard, TypeVar, Union, get_o
 from typing_extensions import TypeForm
 
 
-# util
+# parsing
+
+class ArgParse:
+    # parse
+
+    @staticmethod
+    def str_list(arg: str|list[str]|None) -> list[str]|None:
+        if isinstance(arg, str): return [arg]
+        return arg
+
+    @staticmethod
+    def str_or_none(arg: Any) -> str|None:
+        if arg is not None: return str(arg)
+        return None
+
+    @staticmethod
+    def path_or_none(arg: Any) -> Path|None:
+        if isinstance(arg, str|PathLike): return Path(arg)
+        return None
+
+    @staticmethod
+    def datetime_or_none(arg: Any) -> datetime|None:
+        if isinstance(arg, str):      return datetime.fromisoformat(arg)
+        if isinstance(arg, datetime): return arg
+        return None
+
+    # verif
+
+    @staticmethod
+    def is_type[T](obj: object, stored_type: TypeForm[T], /) -> TypeGuard[T]:
+        return _matches_type(obj, stored_type, set())
+
+
+# type util
 
 def bind_type(hint: Any, bindings: Mapping[Any, Any]) -> Any:
     """Substitute free parameters in a class, alias, union, or generic expression"""
@@ -69,36 +102,3 @@ def _matches_type(obj: Any, hint: Any, active: set[tuple[int, Any]]) -> bool:
     if isinstance(hint, type):
         return isinstance(obj, hint)
     raise TypeError(f"Unsupported type expression: {hint!r}")
-
-
-# arg parsing
-
-class ArgParse:
-    # parse
-
-    @staticmethod
-    def str_list(arg: str|list[str]|None) -> list[str]|None:
-        if isinstance(arg, str): return [arg]
-        return arg
-
-    @staticmethod
-    def str_or_none(arg: Any) -> str|None:
-        if arg is not None: return str(arg)
-        return None
-
-    @staticmethod
-    def path_or_none(arg: Any) -> Path|None:
-        if isinstance(arg, str|PathLike): return Path(arg)
-        return None
-
-    @staticmethod
-    def datetime_or_none(arg: Any) -> datetime|None:
-        if isinstance(arg, str):      return datetime.fromisoformat(arg)
-        if isinstance(arg, datetime): return arg
-        return None
-
-    # verif
-
-    @staticmethod
-    def is_type[T](obj: object, stored_type: TypeForm[T], /) -> TypeGuard[T]:
-        return _matches_type(obj, stored_type, set())
