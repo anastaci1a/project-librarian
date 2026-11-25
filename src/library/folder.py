@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing  import Callable
 
 from ._util       import FileSystem, JSONFile
 from ._util.state import requires_active
@@ -75,15 +76,15 @@ class Folder:
     @requires_active
     def meta_reset(self) -> None:
         self._meta = self._meta.get_reset()
-        self._meta_write()
+        self.meta_write()
 
     @requires_active
-    def meta_refresh(self) -> None:
-        self._meta = self._meta.get_refreshed(self.path_root)
-        self._meta_write()
+    def meta_refresh(self, get_refreshed: Callable[[Meta, Path], Meta]) -> None:
+        self._meta = get_refreshed(self._meta, self.path_root)
+        self.meta_write()
 
     @requires_active
-    def _meta_write(self) -> None:
+    def meta_write(self) -> None:
         JSONFile.write(self.path_meta, self.meta.serialize())
 
     # data

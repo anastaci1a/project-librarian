@@ -5,6 +5,7 @@ import os
 from attrs     import evolve
 from functools import cached_property
 from pathlib   import Path
+from typing    import Callable
 
 from ._util       import FileSystem, Generator, JSONFile, SomePath
 from ._util.state import requires_active
@@ -125,9 +126,9 @@ class Library:
     # scanning
 
     @requires_active
-    def meta_refresh(self) -> None:
+    def meta_refresh(self, get_refreshed: Callable[[Meta, Path], Meta] = Meta.get_refreshed) -> None:
         for f in self._folders.values():
-            f.meta_refresh()
+            f.meta_refresh(get_refreshed=get_refreshed)
         self._recache(write_cache_json=False) # tags are not in */cache.json
 
     @requires_active
