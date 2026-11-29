@@ -143,7 +143,12 @@ class SerializableModel(Serializable):
     # util
 
     @classmethod
-    def _decode_fields(cls, value: JSONValue, /, *, discard_unknown_fields: bool, skip_none: bool = False) -> dict[str, Any]:
+    def _decode_fields(
+            cls, value: JSONValue,
+            /, *,
+            discard_unknown_fields: bool,
+            skip_none: bool = False
+    ) -> dict[str, Any]:
         if not has(cls) or not isinstance(value, dict):
             raise TypeError(f"Expected a JSON object for attrs model {cls.__name__}")
         if not all(isinstance(key, str) for key in value):

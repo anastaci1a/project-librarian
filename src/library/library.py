@@ -41,9 +41,8 @@ class Library:
         self._config = config or LibraryConfig()
         self._paths = self._config.resolve(library_root)
 
-        config_was_provided = config is not None
-        self._init_library(
-            config_was_provided      = config_was_provided,
+        self._init_config(
+            config_was_provided      = config is not None,
             config_create_if_missing = config_create_if_missing,
             config_allow_overwrite   = config_allow_overwrite
         )
@@ -52,7 +51,7 @@ class Library:
         if load_cache:
             self.load_cache()
 
-    def _init_library(
+    def _init_config(
             self, *,
             # params:
             config_was_provided:      bool,
@@ -450,9 +449,8 @@ class Library:
         )
 
     def _write_config(self):
-        JSONFile.write(
-            self._paths.config_json,
-            self._config.serialize()
+        self._config.write(
+            self._paths.config_json
         )
 
     def _write_cache(self):
