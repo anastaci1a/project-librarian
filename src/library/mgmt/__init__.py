@@ -1,6 +1,6 @@
 # dep
 
-from .librarian import Librarian
+from .base import Librarian
 
 
 # export
