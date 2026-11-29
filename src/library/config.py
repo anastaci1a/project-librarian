@@ -8,15 +8,14 @@ from attrs       import field, frozen
 from dataclasses import dataclass
 from pathlib     import Path
 
-from ._util             import SomePath
-from ._util.data        import SerializablePath
-from ._util.data.serial import SerializableModel
+from ._util      import SomePath
+from ._util.data import SerializablePath, Config
 
 
 # library config
 
 @frozen(kw_only=True)
-class LibraryConfig(SerializableModel):
+class LibraryConfig(Config):
     config_json:      SerializablePath = field(default=SerializablePath(".library/config.json"), converter=SerializablePath)
     cached_json:      SerializablePath = field(default=SerializablePath(".library/cached.json"), converter=SerializablePath)
     folder_meta_json: SerializablePath = field(default=SerializablePath(".folder/meta.json"),    converter=SerializablePath)

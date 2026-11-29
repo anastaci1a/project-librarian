@@ -38,57 +38,19 @@ class Library:
     ):
         self._is_active = False
         self._folders: dict[str, Folder] = {}
-        self._config = config or LibraryConfig()
-        self._paths = self._config.resolve(library_root)
 
-        self._init_config(
-            config_was_provided      = config is not None,
+        self.__config = LibraryConfig.read_write(
+            library_root,
             config_create_if_missing = config_create_if_missing,
-            config_allow_overwrite   = config_allow_overwrite
+            config_allow_overwrite   = config_allow_overwrite,
+            config_provided          = config
         )
+
+        self.__paths = self.__config.resolve(library_root)
         self._is_active = True
 
         if load_cache:
             self.load_cache()
-
-    def _init_config(
-            self, *,
-            # params:
-            config_was_provided:      bool,
-            config_create_if_missing: bool,
-            config_allow_overwrite:   bool
-    ) -> None:
-        try:
-            config_found_dict = JSONFile.read(self._paths.config_json)
-            config_found = LibraryConfig.deserialize(config_found_dict)
-
-            if not config_was_provided or config_found == self._config:
-                # use existing config
-                write_new_config = False
-                self._config = config_found
-                self._paths = self._config.resolve(self._paths.root)
-            elif config_allow_overwrite:
-                # new config replaces the file actually read
-                write_new_config = True
-                to_remove = config_found.resolve(self._paths.root)
-                if to_remove.cached_json.resolve() != self._paths.config_json.resolve():
-                    to_remove.cached_json.unlink(missing_ok=True)
-            else:
-                raise FileExistsError(
-                    f"Attempted to create the configuration file "
-                    f"{self._paths.config_json!r} which already exists, "
-                    f"but config_allow_overwrite was disabled."
-                )
-        except FileNotFoundError:
-            write_new_config = True # new config if none found
-            if not config_create_if_missing:
-                raise FileNotFoundError(
-                    f"Attempted to load the configuration file "
-                    f"{self._paths.config_json!r} which doesn't exist, "
-                    f"but config_create_if_missing was disabled."
-                )
-
-        if write_new_config: self._write_config()
 
     # main props
 
@@ -98,11 +60,11 @@ class Library:
 
     @property
     def config(self) -> LibraryConfig:
-        return self._config
+        return self.__config
 
     @property
     def paths(self) -> LibraryPaths:
-        return self._paths
+        return self.__paths
 
     @property
     def folders(self) -> dict[str, Folder]:
@@ -449,14 +411,14 @@ class Library:
         )
 
     def _write_config(self):
-        self._config.write(
-            self._paths.config_json
+        self.config.write(
+            self.paths.config_json
         )
 
     def _write_cache(self):
         path_strs = [str(p) for p in self.folder_relpaths]
         JSONFile.write(
-            self._paths.cached_json, path_strs
+            self.paths.cached_json, path_strs
         )
 
     def _require_active(self) -> None:
