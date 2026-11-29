@@ -1,7 +1,7 @@
 # dep
 
-from library        import Library
-from library.manage import Librarian
+from library      import Library
+from library.mgmt import Librarian
 
 from test_library import *
 
