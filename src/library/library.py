@@ -41,9 +41,9 @@ class Library:
 
         self.__config = LibraryConfig.read_write(
             library_root,
+            config_provided          = config,
             config_create_if_missing = config_create_if_missing,
-            config_allow_overwrite   = config_allow_overwrite,
-            config_provided          = config
+            config_allow_overwrite   = config_allow_overwrite
         )
 
         self.__paths = self.__config.resolve(library_root)

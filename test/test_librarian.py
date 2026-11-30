@@ -1,9 +1,8 @@
 # dep
 
-from library      import Library
-from library.mgmt import Librarian
+from library import Library
 
-from test_library import *
+from test_library import test_library_init, test_library_rescan
 
 
 # tests

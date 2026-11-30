@@ -26,10 +26,10 @@ class Config(SerializableModel, ABC):
             cls,
             root: SomePath,
             /, *,
-            # params:
+            # params:,
+            config_provided:          Self | None,
             config_create_if_missing: bool,
-            config_allow_overwrite:   bool,
-            config_provided:          Self | None = None
+            config_allow_overwrite:   bool
     ) -> Self:
         config_was_provided = config_provided is not None
         config_json = config_provided.config_json if config_was_provided else cls().config_json # use default path
@@ -62,3 +62,9 @@ class Config(SerializableModel, ABC):
 
         config_to_write.write(infile)
         return config_to_write
+
+
+# configurable
+
+class Configurable:
+    pass
