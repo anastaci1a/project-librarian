@@ -35,7 +35,7 @@ class Meta(SerializableModel):
         converter=SerializableDateTime
     )
     date_modified: SerializableDateTime = field(
-        default=Factory(lambda self: self.date_created, takes_self=True),
+        default=Factory(lambda self : self.date_created, takes_self=True),
         converter=SerializableDateTime,
     )
 
