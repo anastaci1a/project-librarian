@@ -9,23 +9,24 @@ from dataclasses import dataclass
 from pathlib     import Path
 
 from ._util      import SomePath
-from ._util.data import SerializablePath, Config
+from ._util.data import Config
+
+
+# library const
+
+class LibraryConst:
+    LIBRARY_CONFIG_DIR  = ".library"
+    LIBRARY_CONFIG_FILE = "config.json"
+    LIBRARY_CACHE_FILE  = "cached.json"
+    FOLDER_CONFIG_DIR   = LIBRARY_CONFIG_DIR
+    FOLDER_META_FILE    = "meta.json"
 
 
 # library config
 
 @frozen(kw_only=True)
 class LibraryConfig(Config):
-    config_json:      SerializablePath = field(default=SerializablePath(".library/config.json"), converter=SerializablePath)
-    cached_json:      SerializablePath = field(default=SerializablePath(".library/cached.json"), converter=SerializablePath)
-    folder_meta_json: SerializablePath = field(default=SerializablePath(".folder/meta.json"),    converter=SerializablePath)
-    folder_uid_len:   int              = field(default=16, eq=False)
-
-    def resolve(self, library_root: SomePath) -> LibraryPaths:
-        paths = LibraryPaths(Path(library_root), self)
-        if paths.config_json.resolve() == paths.cached_json.resolve():
-            raise ValueError("Library configuration and cache must use separate files")
-        return paths
+    folder_uid_len: int = field(default=16, eq=False)
 
 
 # paths
@@ -42,16 +43,32 @@ def _child_path(root: Path, relative: SomePath) -> Path:
 
 @dataclass(frozen=True)
 class LibraryPaths:
-    root:   Path
-    config: LibraryConfig
+    root: Path
+
+    # factory
+
+    @classmethod
+    def resolve(cls, library_root: SomePath) -> LibraryPaths:
+        paths = LibraryPaths(Path(library_root))
+        if paths.config_json.resolve() == paths.cached_json.resolve():
+            raise ValueError("Library configuration and cache must use separate files")
+        return paths
+
+    # prop/util
 
     @property
     def config_json(self) -> Path:
-        return _child_path(self.root, self.config.config_json)
+        return _child_path(
+            self.root,
+            Path(LibraryConst.LIBRARY_CONFIG_DIR, LibraryConst.LIBRARY_CONFIG_FILE)
+        )
 
     @property
     def cached_json(self) -> Path:
-        return _child_path(self.root, self.config.cached_json)
+        return _child_path(
+            self.root,
+            Path(LibraryConst.LIBRARY_CONFIG_DIR, LibraryConst.LIBRARY_CACHE_FILE)
+        )
 
     def folder_root(self, name: str) -> Path:
         if Path(name).name != name:
@@ -59,4 +76,7 @@ class LibraryPaths:
         return _child_path(self.root, name)
 
     def folder_meta_json(self, folder_root: SomePath) -> Path:
-        return _child_path(Path(folder_root), self.config.folder_meta_json)
+        return _child_path(
+            Path(folder_root),
+            Path(LibraryConst.FOLDER_CONFIG_DIR, LibraryConst.FOLDER_META_FILE)
+        )

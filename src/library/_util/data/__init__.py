@@ -1,12 +1,12 @@
 # dep
 
-from .config import Config
+from .config import Config, Configurable
 from .values import SerializableDateTime, SerializablePath
 
 
 # export
 
 __all__ = [
-    "Config",
+    "Config", "Configurable",
     "SerializableDateTime", "SerializablePath"
 ]

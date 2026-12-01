@@ -1,44 +1,30 @@
 # dep
-
-from abc     import ABC
-from pathlib import Path
-from typing  import Self
-
-from attrs import field, frozen
+from types  import get_original_bases
+from typing import Self, ClassVar, cast, get_origin, get_args
 
 from ..file  import SomePath
 from .serial import SerializableModel
-from .values import SerializablePath
 
 
 # config
 
-@frozen(kw_only=True)
-class Config(SerializableModel, ABC):
-    # attr
-
-    config_json: SerializablePath = field(default=SerializablePath("config.json"), converter=SerializablePath)
-
-    # config-specific
+class Config(SerializableModel):
+    # factory
 
     @classmethod
     def read_write(
             cls,
-            root: SomePath,
+            infile: SomePath,
             /, *,
             # params:,
             config_provided:          Self | None,
             config_create_if_missing: bool,
             config_allow_overwrite:   bool
     ) -> Self:
-        config_was_provided = config_provided is not None
-        config_json = config_provided.config_json if config_was_provided else cls().config_json # use default path
-        infile = Path(root, config_json)
-
         try:
-            config_found = cls.read(Path(root) / infile)
+            config_found = cls.read(infile)
 
-            if not config_was_provided or config_found == config_provided:
+            if config_provided is None or config_found == config_provided:
                 # use found config, don't overwrite
                 return config_found
             elif config_allow_overwrite:
@@ -66,5 +52,56 @@ class Config(SerializableModel, ABC):
 
 # configurable
 
-class Configurable:
-    pass
+class Configurable[T: Config]:
+    # generics
+
+    _config_type: ClassVar[type[Config]]
+
+    # init
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        for base in get_original_bases(cls):
+            if get_origin(base) is Configurable:
+                (arg,) = get_args(base)
+                if isinstance(arg, type) and issubclass(arg, Config):
+                    cls._config_type = arg
+                    break
+
+    # prop/setter
+
+    @property
+    def config(self) -> T:
+        if not hasattr(self, "_Configurable__config"):
+            raise AttributeError("Private configuration attribute was not assigned with _set_config.")
+        return self.__config
+
+    def _set_config(self, config: T) -> None:
+        if hasattr(self, "_Configurable__config"):
+            raise AttributeError("Private configuration attribute is a constant and cannot be reassigned.")
+        self.__config = config
+
+    def _init_config(
+            self,
+            infile: SomePath,
+            /, *,
+            config_provided: T | None = None,
+            skip_read_write: bool,
+            **kwargs
+    ):
+        if not skip_read_write:
+            cfg = cast(
+                T, self._config_type.read_write(
+                    infile,
+                    config_provided=config_provided,
+                    **kwargs
+                )
+            )
+        else:
+            if config_provided is None:
+                raise ValueError(
+                    f"Cannot accept None as input config "
+                    f"when skip_read_write is active."
+                )
+            cfg = config_provided
+        self._set_config(cfg)

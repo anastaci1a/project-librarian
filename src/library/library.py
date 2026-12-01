@@ -8,16 +8,17 @@ from pathlib   import Path
 from typing    import Callable
 
 from ._util       import FileSystem, Generator, JSONFile, SomePath
+from ._util.data  import Configurable
 from ._util.state import requires_active
 
-from .config      import LibraryConfig, LibraryPaths
-from .data        import Meta, Tags
-from .folder      import Folder
+from .config import LibraryConfig, LibraryPaths
+from .data   import Meta, Tags
+from .folder import Folder
 
 
 # library
 
-class Library:
+class Library(Configurable[LibraryConfig]):
     # const
 
     _UNCACHE_ON_UPDATE = [
@@ -29,38 +30,38 @@ class Library:
     def __init__(
             self,
             library_root: SomePath,
-            config: LibraryConfig | None = None,
-            *,
-            # params:
+            /, *,
+            # config params:
+            config:   LibraryConfig | None = None,
             config_create_if_missing: bool = True,
             config_allow_overwrite:   bool = False,
-            load_cache:               bool = True
-    ):
-        self._is_active = False
+            # other params
+            load_cache: bool = True,
+            # sys
+            _config_skip_read_write: bool = False
+    ) -> None:
         self._folders: dict[str, Folder] = {}
+        self.__paths = LibraryPaths.resolve(library_root)
 
-        self.__config = LibraryConfig.read_write(
-            library_root,
-            config_provided          = config,
+        self._init_config(
+            self.paths.config_json,
+            config_provided = config,
+            skip_read_write = _config_skip_read_write,
+            # kwargs
             config_create_if_missing = config_create_if_missing,
             config_allow_overwrite   = config_allow_overwrite
         )
 
-        self.__paths = self.__config.resolve(library_root)
-        self._is_active = True
+        self.__is_active = True
 
         if load_cache:
             self.load_cache()
 
-    # main props
+    # props
 
     @property
     def is_active(self) -> bool:
-        return self._is_active
-
-    @property
-    def config(self) -> LibraryConfig:
-        return self.__config
+        return self.__is_active
 
     @property
     def paths(self) -> LibraryPaths:
@@ -173,7 +174,7 @@ class Library:
             FileSystem.remove_data_file(self.paths.root, self.paths.cached_json)
             FileSystem.remove_data_file(self.paths.root, self.paths.config_json)
         finally:
-            self._is_active = False
+            self.deactivate()
 
     # folder ops
 
@@ -404,6 +405,16 @@ class Library:
 
     # util
 
+    @requires_active
+    def deactivate(self) -> None:
+        self.__is_active = False
+
+    def _require_active(self) -> None:
+        if not self.is_active:
+            raise RuntimeError(
+                "This Library instance is no longer active."
+            )
+
     def _uid_generate(self):
         return Generator.uid_generate(
             self.config.folder_uid_len,
@@ -420,12 +431,6 @@ class Library:
         JSONFile.write(
             self.paths.cached_json, path_strs
         )
-
-    def _require_active(self) -> None:
-        if not self.is_active:
-            raise RuntimeError(
-                "This Library instance is no longer active."
-            )
 
     def _recache(self, *, write_cache_json: bool = True):
         for d in Library._UNCACHE_ON_UPDATE:
