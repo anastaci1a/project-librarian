@@ -1,55 +1,48 @@
 # dep
 
-from __future__ import annotations
+from attrs   import Factory, field, frozen
+from pathlib import Path
+from typing  import Self
 
-import os
-
-from attrs       import field, frozen
-from dataclasses import dataclass
-from pathlib     import Path
-
-from ._util      import SomePath
-from ._util.data import Config
+from ._util.data.serial import SerializableModel
+from ._util.data        import Config
+from ._util             import FileSystem, SomePath
 
 
-# library const
+# schema
 
-class LibraryConst:
-    LIBRARY_CONFIG_DIR  = ".library"
-    LIBRARY_CONFIG_FILE = "config.json"
-    LIBRARY_CACHE_FILE  = "cached.json"
-    FOLDER_CONFIG_DIR   = LIBRARY_CONFIG_DIR
-    FOLDER_META_FILE    = "meta.json"
+@frozen(kw_only=True)
+class LibrarySchema(SerializableModel):
+    lib_config_dir:    str = ".library"
+    lib_config_file:   str = "config.json"
+    lib_cache_file:    str = "cached.json"
+    folder_config_dir: str = field(default=Factory(lambda self : self.lib_config_dir, takes_self=True))
+    folder_meta_file:  str = "meta.json"
 
 
-# library config
+# config
 
 @frozen(kw_only=True)
 class LibraryConfig(Config):
-    folder_uid_len: int = field(default=16, eq=False)
+    folder_uid_len: int = field(default=32, eq=False)
 
 
 # paths
 
-def _child_path(root: Path, relative: SomePath) -> Path:
-    part = Path(relative)
-    reserved = os.name == "nt" and any(os.path.isreserved(p) for p in part.parts)
-    if not part.parts or part.anchor or ".." in part.parts or reserved:
-        raise ValueError(f"Expected a relative path inside {root}: {part}")
-    path = root / part
-    if root.resolve() not in path.resolve().parents:
-        raise ValueError(f"Path leaves {root}: {part}")
-    return path
-
-@dataclass(frozen=True)
+@frozen(kw_only=True)
 class LibraryPaths:
-    root: Path
+    root:   Path          = field(converter=Path)
+    schema: LibrarySchema = LibrarySchema()
 
     # factory
 
     @classmethod
-    def resolve(cls, library_root: SomePath) -> LibraryPaths:
-        paths = LibraryPaths(Path(library_root))
+    def resolve(
+            cls, root: SomePath, /, *,
+            # param(s):
+            schema: LibrarySchema = LibrarySchema()
+    ) -> Self:
+        paths = cls(root=root, schema=schema)
         if paths.config_json.resolve() == paths.cached_json.resolve():
             raise ValueError("Library configuration and cache must use separate files")
         return paths
@@ -57,26 +50,23 @@ class LibraryPaths:
     # prop/util
 
     @property
-    def config_json(self) -> Path:
-        return _child_path(
-            self.root,
-            Path(LibraryConst.LIBRARY_CONFIG_DIR, LibraryConst.LIBRARY_CONFIG_FILE)
+    def config_json(self, /) -> Path:
+        return FileSystem.get_child_path(
+            self.root, self.schema.lib_config_dir, self.schema.lib_config_file
         )
 
     @property
-    def cached_json(self) -> Path:
-        return _child_path(
-            self.root,
-            Path(LibraryConst.LIBRARY_CONFIG_DIR, LibraryConst.LIBRARY_CACHE_FILE)
+    def cached_json(self, /) -> Path:
+        return FileSystem.get_child_path(
+            self.root, self.schema.lib_config_dir, self.schema.lib_cache_file
         )
 
-    def folder_root(self, name: str) -> Path:
+    def folder_root(self, name: str, /) -> Path:
         if Path(name).name != name:
             raise ValueError(f"Expected a single folder name: {name!r}")
-        return _child_path(self.root, name)
+        return FileSystem.get_child_path(self.root, name)
 
-    def folder_meta_json(self, folder_root: SomePath) -> Path:
-        return _child_path(
-            Path(folder_root),
-            Path(LibraryConst.FOLDER_CONFIG_DIR, LibraryConst.FOLDER_META_FILE)
+    def folder_meta_json(self, folder_root: SomePath, /) -> Path:
+        return FileSystem.get_child_path(
+            folder_root, self.schema.folder_config_dir, self.schema.folder_meta_file
         )

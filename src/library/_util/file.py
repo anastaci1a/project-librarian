@@ -1,9 +1,9 @@
 # dep
 
 import json
+import os
 
 from datetime import datetime
-from os       import PathLike
 from pathlib  import Path
 from typing   import Any
 
@@ -12,7 +12,7 @@ from errno import EEXIST, ENOTEMPTY
 
 # const
 
-type SomePath = str | PathLike[str]
+type SomePath = str | os.PathLike[str]
 
 type JSONPrimitive = None | bool | int | float | str
 type JSONValue = JSONPrimitive | list[JSONValue] | dict[str, JSONValue]
@@ -22,7 +22,12 @@ type JSONValue = JSONPrimitive | list[JSONValue] | dict[str, JSONValue]
 
 class FileSystem:
     @staticmethod
-    def remove_data_file(root: Path, file: Path) -> None:
+    def remove_data_file(
+            root: Path,
+            file: Path,
+            /, *,
+            ignore_not_found: bool = True
+    ) -> None:
         root = root.resolve()
         parent = file.parent.resolve()
         if parent != root and root not in parent.parents:
@@ -30,12 +35,15 @@ class FileSystem:
         try:
             file.unlink()
         except FileNotFoundError:
-            return
+            if not ignore_not_found:
+                raise
         if parent != root:
             try:
                 parent.rmdir()
-            except OSError as error:
-                if error.errno not in (ENOTEMPTY, EEXIST):
+            except OSError as e:
+                if e.errno not in (ENOTEMPTY, EEXIST):
+                    raise
+                elif not ignore_not_found:
                     raise
 
     @classmethod
@@ -131,6 +139,18 @@ class FileSystem:
         if include_root:
             scanned.append(root)
         return scanned
+
+    @staticmethod
+    def get_child_path(root: SomePath, *relatives: SomePath) -> Path:
+        root = Path(root)
+        part = Path(*relatives)
+        reserved = os.name == "nt" and any(os.path.isreserved(p) for p in part.parts)
+        if not part.parts or part.anchor or ".." in part.parts or reserved:
+            raise ValueError(f"Expected a valid relative path inside {root}: {part}")
+        path = root / part
+        if root.resolve() not in path.resolve().parents:
+            raise ValueError(f"Path leaves {root}: {part}")
+        return path
 
 # json-specific utils
 

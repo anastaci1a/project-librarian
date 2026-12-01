@@ -1,6 +1,7 @@
 # dep
+
 from types  import get_original_bases
-from typing import Self, ClassVar, cast, get_origin, get_args
+from typing import Self, ClassVar, NoDefault, TypeVar, cast, get_args, get_origin
 
 from ..file  import SomePath
 from .serial import SerializableModel
@@ -53,9 +54,14 @@ class Config(SerializableModel):
 # configurable
 
 class Configurable[T: Config]:
-    # generics
+    # runtime type
 
-    _config_type: ClassVar[type[Config]]
+    __ConfigType: ClassVar[type[Config]]
+
+    # noinspection PyPep8Naming
+    @property
+    def _ConfigType(self) -> type[T]:
+        return cast(type[T], self.__ConfigType)
 
     # init
 
@@ -64,8 +70,10 @@ class Configurable[T: Config]:
         for base in get_original_bases(cls):
             if get_origin(base) is Configurable:
                 (arg,) = get_args(base)
+                if isinstance(arg, TypeVar) and arg.__default__ is not NoDefault:
+                    arg = arg.__default__ # support default
                 if isinstance(arg, type) and issubclass(arg, Config):
-                    cls._config_type = arg
+                    cls.__ConfigType = arg
                     break
 
     # prop/setter
@@ -80,28 +88,3 @@ class Configurable[T: Config]:
         if hasattr(self, "_Configurable__config"):
             raise AttributeError("Private configuration attribute is a constant and cannot be reassigned.")
         self.__config = config
-
-    def _init_config(
-            self,
-            infile: SomePath,
-            /, *,
-            config_provided: T | None = None,
-            skip_read_write: bool,
-            **kwargs
-    ):
-        if not skip_read_write:
-            cfg = cast(
-                T, self._config_type.read_write(
-                    infile,
-                    config_provided=config_provided,
-                    **kwargs
-                )
-            )
-        else:
-            if config_provided is None:
-                raise ValueError(
-                    f"Cannot accept None as input config "
-                    f"when skip_read_write is active."
-                )
-            cfg = config_provided
-        self._set_config(cfg)

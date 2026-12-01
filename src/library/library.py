@@ -9,7 +9,7 @@ from typing    import Callable
 
 from ._util       import FileSystem, Generator, JSONFile, SomePath
 from ._util.data  import Configurable
-from ._util.state import requires_active
+from ._util.state import WithActiveState, requires_active
 
 from .config import LibraryConfig, LibraryPaths
 from .data   import Meta, Tags
@@ -18,7 +18,7 @@ from .folder import Folder
 
 # library
 
-class Library(Configurable[LibraryConfig]):
+class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState):
     # const
 
     _UNCACHE_ON_UPDATE = [
@@ -29,30 +29,31 @@ class Library(Configurable[LibraryConfig]):
 
     def __init__(
             self,
-            library_root: SomePath,
+            root: SomePath,
             /, *,
             # config params:
-            config:   LibraryConfig | None = None,
+            config:               T | None = None,
             config_create_if_missing: bool = True,
             config_allow_overwrite:   bool = False,
-            # other params
+            # etc param(s):
             load_cache: bool = True,
-            # sys
-            _config_skip_read_write: bool = False
+            # sys:
+            _config_skip_init: bool = False
     ) -> None:
         self._folders: dict[str, Folder] = {}
-        self.__paths = LibraryPaths.resolve(library_root)
+        self._paths = LibraryPaths.resolve(root)
 
-        self._init_config(
-            self.paths.config_json,
-            config_provided = config,
-            skip_read_write = _config_skip_read_write,
-            # kwargs
-            config_create_if_missing = config_create_if_missing,
-            config_allow_overwrite   = config_allow_overwrite
-        )
-
-        self.__is_active = True
+        if not _config_skip_init:
+            self._set_config(
+                self._ConfigType.read_write(
+                    self.paths.config_json,
+                    config_provided = config,
+                    # kwargs
+                    config_create_if_missing = config_create_if_missing,
+                    config_allow_overwrite   = config_allow_overwrite
+                )
+            )
+            self._activate()
 
         if load_cache:
             self.load_cache()
@@ -60,27 +61,23 @@ class Library(Configurable[LibraryConfig]):
     # props
 
     @property
-    def is_active(self) -> bool:
-        return self.__is_active
+    def paths(self, /) -> LibraryPaths:
+        return self._paths
 
     @property
-    def paths(self) -> LibraryPaths:
-        return self.__paths
-
-    @property
-    def folders(self) -> dict[str, Folder]:
+    def folders(self, /) -> dict[str, Folder]:
         return self._folders.copy()
 
     # computed props
 
     @cached_property
-    def folder_relpaths(self) -> list[Path]:
+    def folder_relpaths(self, /) -> list[Path]:
         return sorted([
             Path(f"./{f.name}") for f in self._folders.values()
         ])
 
     @cached_property
-    def tags(self) -> Tags:
+    def tags(self, /) -> Tags:
         return Tags.combine(*[
             f.meta.tags for f in self._folders.values()
         ])
@@ -88,14 +85,18 @@ class Library(Configurable[LibraryConfig]):
     # scanning
 
     @requires_active
-    def meta_refresh(self, get_refreshed: Callable[[Meta, Path], Meta] = Meta.get_refreshed) -> None:
+    def meta_refresh(
+            self, /, *,
+            # param(s):
+            get_refreshed: Callable[[Meta, Path], Meta] = Meta.get_refreshed
+    ) -> None:
         for f in self._folders.values():
             f.meta_refresh(get_refreshed=get_refreshed)
         self._recache(write_cache_json=False) # tags are not in */cache.json
 
     @requires_active
     def rescan(
-            self, *,
+            self, /, *,
             # params:
             skip_if_incompatible:   bool = False,
             skip_if_missing:        bool = False,
@@ -105,7 +106,7 @@ class Library(Configurable[LibraryConfig]):
             # sys:
             _recache: bool = True
     ) -> None:
-        self.folders_detach(_recache=False)
+        self.detach_folders(_recache=False)
 
         folder_names = [
             d.name for d in os.scandir(self.paths.root)
@@ -125,7 +126,7 @@ class Library(Configurable[LibraryConfig]):
 
     @requires_active
     def load_cache(
-            self, *,
+            self, /, *,
             # param(s):
             skip_if_missing: bool = True
     ) -> None:
@@ -149,7 +150,11 @@ class Library(Configurable[LibraryConfig]):
     # destructive ops
 
     @requires_active
-    def folders_detach(self, *, _recache: bool = True) -> None:
+    def detach_folders(
+            self, /, *,
+            # sys:
+            _recache: bool = True
+    ) -> None:
         try:
             for folder in set(self._folders.values()):
                 # noinspection PyProtectedMember
@@ -159,7 +164,11 @@ class Library(Configurable[LibraryConfig]):
             if _recache: self._recache()
 
     @requires_active
-    def folders_purge(self, *, _recache: bool = True) -> None:
+    def purge_folders(
+            self, /, *,
+            # sys:
+            _recache: bool = True
+    ) -> None:
         try:
             for folder in set(self._folders.values()):
                 folder.data_delete()
@@ -168,19 +177,19 @@ class Library(Configurable[LibraryConfig]):
             if _recache: self._recache()
 
     @requires_active
-    def purge_all(self) -> None:
+    def purge_all(self, /) -> None:
         try:
-            self.folders_purge(_recache=False)
+            self.purge_folders(_recache=False)
             FileSystem.remove_data_file(self.paths.root, self.paths.cached_json)
             FileSystem.remove_data_file(self.paths.root, self.paths.config_json)
         finally:
-            self.deactivate()
+            self._deactivate()
 
     # folder ops
 
     @requires_active
     def folders_load(
-            self, *folder_names: str,
+            self, /, *folder_names: str,
             # params:
             skip_if_incompatible:   bool = False,
             skip_if_missing:        bool = False,
@@ -210,7 +219,7 @@ class Library(Configurable[LibraryConfig]):
 
     @requires_active
     def folders_create(
-            self, *metas: Meta | None,
+            self, /, *metas: Meta | None,
             # params:
             skip_collisions:   bool = False, # overrides all other collision handling
             rename_collisions: bool = True,
@@ -239,7 +248,7 @@ class Library(Configurable[LibraryConfig]):
     # system folder ops
 
     def _folders_add_internal(
-            self, *folders: Folder,
+            self, /, *folders: Folder,
             # sys:
             _recache: bool = True
     ) -> None:
@@ -258,7 +267,7 @@ class Library(Configurable[LibraryConfig]):
             self._recache()
 
     def _folders_remove_internal(
-            self, *folders: Folder,
+            self, /, *folders: Folder,
             # sys:
             _recache: bool = True
     ) -> None:
@@ -274,7 +283,7 @@ class Library(Configurable[LibraryConfig]):
         if _recache: self._recache()
 
     def _folder_load(
-            self, folder_name: str, *,
+            self, folder_name: str, /, *,
             # params:
             skip_if_incompatible:   bool,
             skip_if_missing:        bool,
@@ -347,12 +356,12 @@ class Library(Configurable[LibraryConfig]):
         return folder
 
     def _folder_create(
-            self, meta: Meta | None, *,
+            self, meta: Meta | None, /, *,
             # params:
             skip_collisions:   bool,
             rename_collisions: bool,
             allow_overwrite:   bool,
-            refresh_meta:             bool,
+            refresh_meta:      bool,
             # sys:
             _recache: bool = True
     ) -> Folder | None:
@@ -403,37 +412,31 @@ class Library(Configurable[LibraryConfig]):
         )
         return folder
 
-    # util
+    # sys util
 
-    @requires_active
-    def deactivate(self) -> None:
-        self.__is_active = False
-
-    def _require_active(self) -> None:
-        if not self.is_active:
-            raise RuntimeError(
-                "This Library instance is no longer active."
-            )
-
-    def _uid_generate(self):
+    def _uid_generate(self, /):
         return Generator.uid_generate(
             self.config.folder_uid_len,
             exclude=self._folders.keys()
         )
 
-    def _write_config(self):
+    def _write_config(self, /):
         self.config.write(
             self.paths.config_json
         )
 
-    def _write_cache(self):
+    def _write_cache(self, /):
         path_strs = [str(p) for p in self.folder_relpaths]
         JSONFile.write(
             self.paths.cached_json, path_strs
         )
 
-    def _recache(self, *, write_cache_json: bool = True):
+    def _recache(
+            self, /, *,
+            # param(s):
+            write_cache_json: bool = True
+    ):
         for d in Library._UNCACHE_ON_UPDATE:
-            self.__dict__.pop(d, None)
+            self.__dict__.pop(d, None) # pyright: ignore [reportAttributeAccessIssue]
         if write_cache_json:
             self._write_cache()
