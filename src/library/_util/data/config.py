@@ -3,7 +3,8 @@
 from types  import get_original_bases
 from typing import Self, ClassVar, NoDefault, TypeVar, cast, get_args, get_origin
 
-from ..file  import SomePath
+from ..attrs import has_no_arg_init
+from ..file  import JSONFile, SomePath
 
 from .serial import SerializableModel
 
@@ -19,37 +20,49 @@ class Config(SerializableModel):
             infile: SomePath,
             /, *,
             # params:,
-            config_provided:          Self | None,
+            config_provided:          Self | None = None,
             config_create_if_missing: bool,
             config_allow_overwrite:   bool
     ) -> Self:
         try:
-            config_found = cls.read(infile)
-
-            if config_provided is None or config_found == config_provided:
-                # use found config, don't overwrite
-                return config_found
-            elif config_allow_overwrite:
-                # use newly-provided config, overwrite
-                config_to_write = config_provided
-            else:
-                raise FileExistsError(
-                    f"Attempted to create the configuration file "
-                    f"{infile!r} which already exists, "
-                    f"but config_allow_overwrite was disabled."
-                )
+            config_found_json = JSONFile.read(infile)
         except FileNotFoundError:
             # none found, use provided/newly-instantiated config
-            config_to_write = config_provided or cls()
+            config_found, config_found_json = None, None
             if not config_create_if_missing:
                 raise FileNotFoundError(
                     f"Attempted to load the configuration file "
                     f"{infile!r} which doesn't exist, "
                     f"but config_create_if_missing was disabled."
                 )
+        else:
+            config_found = cls.deserialize(config_found_json)
 
-        config_to_write.write(infile)
-        return config_to_write
+        # fallback chain
+        config_preferred = config_provided or config_found
+        if config_preferred is None:
+            if not has_no_arg_init(cls):
+                raise ValueError(
+                    f"Attempted to use the no-arg default for class {cls.__name__!r} "
+                    f"after failing to load {infile!r}, but none is available."
+                )
+            config_preferred = cls()
+        config_preferred_json = config_preferred.serialize()
+
+        # file is up-to-date, don't overwrite
+        if config_found_json == config_preferred_json:
+            return config_preferred
+
+        # file doesn't exist or is not up-to-date, overwrite
+        if config_found is not None and not config_allow_overwrite:
+            raise FileExistsError(
+                f"Attempted to create the configuration file "
+                f"{infile!r} which already exists, "
+                f"but config_allow_overwrite was disabled."
+            )
+
+        JSONFile.write(infile, config_preferred_json)
+        return config_preferred
 
 
 # configurable
