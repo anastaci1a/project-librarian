@@ -1,6 +1,6 @@
 # dep
 
-from library import Library
+from library.core import Library
 
 from test_library import test_library_init, test_library_rescan
 
