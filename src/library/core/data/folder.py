@@ -3,10 +3,9 @@
 from pathlib import Path
 from typing  import Callable
 
-from ._util       import FileSystem, JSONFile
-from ._util.state import requires_active
+from ..._util import FileSystem, JSONFile, requires_active
 
-from .data        import Meta
+from .meta import Meta
 
 
 # folder

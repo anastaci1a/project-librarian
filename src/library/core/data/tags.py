@@ -4,8 +4,8 @@ from collections.abc import Mapping
 from types           import MappingProxyType
 from typing          import Any, Self, TypeGuard, cast, override
 
-from .._util.data.serial import SerializableValue
-from .._util.file        import JSONValue
+from ..._util.data.serial import SerializableValue
+from ..._util.file        import JSONValue
 
 
 # types

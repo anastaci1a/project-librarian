@@ -5,6 +5,7 @@ from pathlib  import Path
 from typing   import Self, override
 
 from ..file  import JSONValue, SomePath
+
 from .serial import SerializableValue
 
 

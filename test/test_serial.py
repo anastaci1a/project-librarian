@@ -1,6 +1,6 @@
 # dep
 
-from library.data import Meta
+from library.core.data import Meta
 
 
 # test

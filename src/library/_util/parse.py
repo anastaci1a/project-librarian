@@ -5,7 +5,7 @@ from datetime        import datetime
 from os              import PathLike
 from pathlib         import Path
 from types           import UnionType
-from typing          import Any, TypeAliasType, TypeGuard, TypeVar, Union, get_origin, get_args
+from typing          import Any, TypeAliasType, TypeGuard, TypeVar, Union, get_args, get_origin
 
 # noinspection PyProtectedMember, PyUnresolvedReferences
 from typing_extensions import TypeForm

@@ -1,6 +1,6 @@
 # dep
 
-from library.data import Tags
+from library.core.data import Tags
 
 
 # tests

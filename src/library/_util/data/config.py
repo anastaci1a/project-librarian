@@ -4,6 +4,7 @@ from types  import get_original_bases
 from typing import Self, ClassVar, NoDefault, TypeVar, cast, get_args, get_origin
 
 from ..file  import SomePath
+
 from .serial import SerializableModel
 
 

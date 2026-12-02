@@ -1,7 +1,7 @@
 # dep
 
-from library      import Library
-from library.data import Meta
+from library.core      import Library
+from library.core.data import Meta
 
 
 # const

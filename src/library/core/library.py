@@ -7,13 +7,11 @@ from functools import cached_property
 from pathlib   import Path
 from typing    import Callable
 
-from ._util       import FileSystem, Generator, JSONFile, SomePath
-from ._util.data  import Configurable
-from ._util.state import WithActiveState, requires_active
+from .._util       import FileSystem, Generator, JSONFile, SomePath, WithActiveState, requires_active
+from .._util.data  import Configurable
 
 from .config import LibraryConfig, LibraryPaths
-from .data   import Meta, Tags
-from .folder import Folder
+from .data   import Folder, Meta, Tags
 
 
 # library

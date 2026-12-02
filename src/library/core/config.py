@@ -4,9 +4,9 @@ from attrs   import Factory, field, frozen
 from pathlib import Path
 from typing  import Self
 
-from ._util.data.serial import SerializableModel
-from ._util.data        import Config
-from ._util             import FileSystem, SomePath
+from .._util.data.serial import SerializableModel
+from .._util.data        import Config
+from .._util             import FileSystem, SomePath
 
 
 # schema
