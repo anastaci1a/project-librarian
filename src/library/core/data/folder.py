@@ -3,27 +3,23 @@
 from pathlib import Path
 from typing  import Callable
 
-from ..._util import FileSystem, JSONFile, requires_active
+from ..._util import JSONFile, FileSystem, WithActiveState, requires_active
 
 from .meta import Meta
 
 
 # folder
 
-class Folder:
+class Folder(WithActiveState):
     # constr
 
     def __init__(self, meta: Meta, path_root: Path, path_meta: Path):
-        self._is_active: bool = True
         self._meta:      Meta = meta
         self._path_root: Path = path_root
         self._path_meta: Path = path_meta
+        self._activate()
 
     # prop
-
-    @property
-    def is_active(self):
-        return self._is_active
 
     @property
     def meta(self):
@@ -49,7 +45,7 @@ class Folder:
 
     @property
     def __key(self) -> tuple:
-        return self.uid, self.name, self.path_root, self.path_meta
+        return self.is_active, self.uid, self.name, self.path_root, self.path_meta
 
     def __hash__(self) -> int:
         return hash(self.__key)
@@ -58,15 +54,6 @@ class Folder:
         if isinstance(other, Folder):
             return self.__key == other.__key
         return NotImplemented
-
-    def _require_active(self) -> None:
-        if not self.is_active:
-            raise RuntimeError(
-                "This Folder instance is no longer active."
-            )
-
-    def _deactivate(self) -> None:
-        self._is_active = False
 
     # meta
 
@@ -89,4 +76,4 @@ class Folder:
     @requires_active
     def data_delete(self) -> None:
         FileSystem.remove_data_file(self.path_root, self.path_meta)
-        self._is_active = False
+        self._deactivate()
