@@ -56,21 +56,3 @@ class Tags(SerializableValue[TagsInput | None, TagsData]):
                 combined.setdefault(k, set()).update(v)
 
         return cls(combined)
-
-
-# map of tags
-
-class TagsMap(SerializableValue[Mapping[str, Tags] | None, Mapping[str, Tags]]):
-    @override
-    @classmethod
-    def _parse(cls, unparsed: Mapping[str, Tags] | None = None, /) -> Mapping[str, Tags]:
-        if unparsed is None:
-            return MappingProxyType({})
-
-        if not is_tagsinput(unparsed):
-            raise TypeError("Expected tag names mapped to collections of strings")
-        return MappingProxyType({k: frozenset(v) for k, v in unparsed.items()})
-
-    @override
-    def serialize(self, /) -> JSONValue:
-        pass

@@ -21,7 +21,7 @@ def requires_active(method: Callable) -> Callable:
     def guarded(self: _WithActiveState, /, *args, **kwargs):
         if not self.is_active:
             raise RuntimeError(
-                f"This {self.__class__.__name__!r} instance is no longer active."
+                f"This operation cannot be performed while this {type(self).__name__!r} instance is inactive."
             )
         return method(self, *args, **kwargs)
     return guarded
@@ -31,7 +31,7 @@ def requires_inactive(method: Callable) -> Callable:
     def guarded(self: _WithActiveState, /, *args, **kwargs):
         if self.is_active:
             raise RuntimeError(
-                f"This operation cannot be performed while this {self.__class__.__name__!r} instance is active."
+                f"This operation cannot be performed while this {type(self).__name__!r} instance is active."
             )
         return method(self, *args, **kwargs)
     return guarded

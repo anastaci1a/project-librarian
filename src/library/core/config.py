@@ -24,7 +24,7 @@ class LibrarySchema(SerializableModel):
 
 @frozen(kw_only=True)
 class LibraryConfig(Config):
-    folder_uid_len: int = field(default=32, eq=False)
+    folder_uid_len: int = 32
 
 
 # paths
