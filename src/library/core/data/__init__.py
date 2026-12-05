@@ -2,7 +2,7 @@
 
 from .folder import Folder
 from .meta   import Meta
-from .tags   import Tags, TagsData, TagsInput
+from .tags   import Tag, Tags, TagsData, TagsInput
 
 
 # export
@@ -10,5 +10,5 @@ from .tags   import Tags, TagsData, TagsInput
 __all__ = [
     "Folder",
     "Meta",
-    "Tags", "TagsData", "TagsInput"
+    "Tag", "Tags", "TagsData", "TagsInput"
 ]

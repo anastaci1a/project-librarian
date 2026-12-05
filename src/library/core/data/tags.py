@@ -86,14 +86,16 @@ class Tag(SerializableValue[str | tuple[str, str], tuple[str, str]]):
         if not _is_taginput(unparsed):
             raise TypeError(
                 f"{cls.__name__} cannot parse "
-                f"{type(unparsed).__name__}: {unparsed!r}"
+                f"{type(unparsed).__name__}: {unparsed!r} "
+                f"(non-TagInput)"
             )
 
         if isinstance(unparsed, str):
             split = re.split(r"(?<!\\):", unparsed)
             if len(split) > 2:
                 raise ValueError(
-                    f"The provided str {unparsed!r} could not be parsed; "
+                    f"{cls.__name__} cannot parse "
+                    f"{type(unparsed).__name__}: {unparsed!r}, "
                     f">1 unescaped colons were detected."
                 )
 
@@ -108,7 +110,8 @@ class Tag(SerializableValue[str | tuple[str, str], tuple[str, str]]):
         invalid = [s for s in data if len(s) == 0]
         if len(invalid) > 0:
             raise ValueError(
-                f"The provided str {unparsed!r} could not be parsed; "
+                f"{cls.__name__} cannot parse "
+                f"{type(unparsed).__name__}: {unparsed!r}, "
                 f"a 0-length tag name and/or category was detected."
             )
 
@@ -119,7 +122,6 @@ class Tag(SerializableValue[str | tuple[str, str], tuple[str, str]]):
         category, tag = self._escape(self.category), self._escape(self.tag)
         if omit_category:
             return tag
-        print(f"(category was not omitted for {category}:{tag}")
         return f"{category}:{tag}"
 
     @override
@@ -203,16 +205,28 @@ class Tags(SerializableValue[TagsInput, TagsData]):
 
         data: dict[str, set[str]] = {}
         if _is_tagsmapinput(unparsed):
-            for category, name in unparsed.items():
-                if not isinstance(name, str):
+            for category, names_unparsed in unparsed.items():
+                if not isinstance(names_unparsed, Iterable):
                     raise TypeError(
-                        f"The provided value {unparsed!r} "
-                        f"is in an invalid format (non-str)."
+                        f"{cls.__name__} cannot parse "
+                        f"{type(names_unparsed).__name__}: {names_unparsed!r} "
+                        f"(non-Iterable), from "
+                        f"{type(unparsed).__name__}: {unparsed!r}"
                     )
-                data.setdefault(category, set()).add(name)
+                names: set[str] = set()
+                for n in names_unparsed:
+                    if not isinstance(n, str):
+                        raise TypeError(
+                            f"{cls.__name__} cannot parse "
+                            f"{type(n).__name__}: {n!r} "
+                            f"(non-str), from "
+                            f"{type(unparsed).__name__}: {unparsed!r}"
+                        )
+                    names.add(n)
+                data.setdefault(category, set()).update(names)
         elif _is_tagslistinput(unparsed):
             for item in unparsed:
-                tag = cls._parse_tag(
+                tag = cls._parse_tag( # handles remaining type-checking
                     item,
                     category_fallback=category_fallback,
                     category_map=category_map
@@ -222,8 +236,9 @@ class Tags(SerializableValue[TagsInput, TagsData]):
                 )
         else:
             raise TypeError(
-                f"The provided value {unparsed!r} "
-                f"is in an invalid format."
+                f"{cls.__name__} cannot parse "
+                f"{type(unparsed).__name__}: {unparsed!r} "
+                f"(non-TagsInput)"
             )
 
         return MappingProxyType({k: frozenset(v) for k, v in data.items()})
@@ -242,24 +257,18 @@ class Tags(SerializableValue[TagsInput, TagsData]):
             if category_map is not None:
                 category_fallback = category_map.get(unparsed, category_fallback)
 
-        if not _is_taginput(unparsed): # if is not tuple[str, str]
-            raise TypeError(
-                f"The provided value {unparsed!r} "
-                f"is in an invalid format."
-            )
-
         return Tag(unparsed, category_fallback=category_fallback)
 
-    @override
-    def serialize(self, /) -> JSONValue:
+    def serialize_complete(self, /) -> JSONValue:
         return cast(JSONValue, {k: sorted(v) for k, v in self.data.items()})
 
-    def serialize_lossy(
+    @override
+    def serialize(
             self, /, *,
             # param(s):
             do_sort: bool = True,
             category_map_cumul: dict[str, set[str]] | None = None
-    ) -> list[str]:
+    ) -> JSONValue:
         category_map = category_map_cumul or self.get_categories_dict_cumul()
         unique_tags: list[str] = list()
         for category, tags in self.data.items():
@@ -273,7 +282,27 @@ class Tags(SerializableValue[TagsInput, TagsData]):
                     )
                 )
         if do_sort: unique_tags.sort()
-        return unique_tags
+        return unique_tags # pyright: ignore [reportReturnType]
+
+    @classmethod
+    def deserialize(
+            cls, serialized: JSONValue, /, *,
+            # param(s):
+            category_fallback: str = Tag.CATEGORY_FALLBACK,
+            category_map: dict[str, str] | None = None
+    ) -> Self:
+        if cls._is_input_type(serialized):
+            return cls(
+                serialized,
+                category_fallback=category_fallback,
+                category_map=category_map
+           )
+
+        raise TypeError(
+            f"{cls.__name__} cannot parse "
+            f"{type(serialized).__name__}: {serialized!r}"
+        )
+
 
     # util
 
@@ -323,6 +352,4 @@ class Tags(SerializableValue[TagsInput, TagsData]):
     @override
     @classmethod
     def _is_input_type(cls, obj: object, /) -> TypeGuard[TagsInput]:
-        if isinstance(obj, dict):
-            return _is_tagsmapinput(obj)
-        return isinstance(obj, list) and _is_tagslistinput(obj)
+        return _is_tagsmapinput(obj) or _is_tagslistinput(obj)
