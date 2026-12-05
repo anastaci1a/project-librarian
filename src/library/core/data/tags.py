@@ -1,47 +1,286 @@
 # dep
 
-from collections.abc import Mapping
-from types           import MappingProxyType
-from typing          import Any, Self, TypeGuard, cast, override
+import re
 
-from ..._util.data.serial import SerializableValue
+from types  import MappingProxyType
+from typing import Any, ClassVar, Iterable, Mapping, TypeGuard, Self, cast, override
+
 from ..._util.file        import JSONValue
+from ..._util.data.serial import SerializableValue
 
 
-# types
+# tag input typing
 
-type TagsData       = Mapping[str, frozenset[str]]
-type TagsInput      = Mapping[str, TagValuesInput]
-type TagValuesInput = list[str] | tuple[str, ...] | set[str] | frozenset[str]
+type TagInput = str | tuple[str, str]
 
-def is_tagsinput(value: Any, /) -> TypeGuard[TagsInput]:
+def _is_taginput(value: Any, /) -> TypeGuard[TagInput]:
     return (
-        isinstance(value, Mapping)
-        and all(
-            isinstance(k, str)
-            and isinstance(v, (list, tuple, set, frozenset))
-            and all(isinstance(tag, str) for tag in v)
-            for k, v in value.items()
+        isinstance(value, str)
+        or (
+            isinstance(value, tuple)
+            and len(value) == 2
+            and all(
+                isinstance(s, str) for s in value
+            )
         )
     )
 
 
-# tags
+# tag primitive
 
-class Tags(SerializableValue[TagsInput | None, TagsData]):
+class Tag(SerializableValue[str | tuple[str, str], tuple[str, str]]):
+    # const
+
+    CATEGORY_FALLBACK: ClassVar[str] = "_"
+
+    # init
+
+    # noinspection PyMissingConstructor
+    def __init__(
+            self, unparsed: TagInput | Self, /, *,
+            # param(s):
+            category_fallback: str = CATEGORY_FALLBACK
+    ) -> None:
+        if isinstance(unparsed, type(self)):
+            parsed = unparsed._data
+        else:
+            parsed = self._parse(cast(str, unparsed), category_fallback=category_fallback)
+
+        object.__setattr__(self, "_data", parsed)
+
+    # prop
+
+    @property
+    def category(self, /) -> str:
+        return self.data[0]
+
+    @property
+    def tag(self, /) -> str:
+        return self.data[1]
+
+    # sys
+
+    @property
+    def __key(self) -> tuple:
+        return self.category, self.tag
+
+    @override
+    def __hash__(self) -> int:
+        return hash(self.__key)
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, Tag):
+            return self.__key == other.__key
+        return NotImplemented
+
+    # serial
+
     @override
     @classmethod
-    def _parse(cls, unparsed: TagsInput | None = None, /) -> TagsData:
-        if unparsed is None:
-            return MappingProxyType({})
+    def _parse(
+            cls, unparsed: TagInput, /, *,
+            # param(s):
+            category_fallback: str = CATEGORY_FALLBACK
+    ) -> tuple[str, str]:
+        if not _is_taginput(unparsed):
+            raise TypeError(
+                f"{cls.__name__} cannot parse "
+                f"{type(unparsed).__name__}: {unparsed!r}"
+            )
 
-        if not is_tagsinput(unparsed):
-            raise TypeError("Expected tag names mapped to collections of strings")
-        return MappingProxyType({k: frozenset(v) for k, v in unparsed.items()})
+        if isinstance(unparsed, str):
+            split = re.split(r"(?<!\\):", unparsed)
+            if len(split) > 2:
+                raise ValueError(
+                    f"The provided str {unparsed!r} could not be parsed; "
+                    f">1 unescaped colons were detected."
+                )
+
+            data = tuple(cls._unescape(s) for s in split)
+            if len(data) == 1:
+                data = (category_fallback, data[0])
+            else:
+                data = (data[0], data[1])
+        else:
+            data = unparsed # tuple case
+
+        invalid = [s for s in data if len(s) == 0]
+        if len(invalid) > 0:
+            raise ValueError(
+                f"The provided str {unparsed!r} could not be parsed; "
+                f"a 0-length tag name and/or category was detected."
+            )
+
+        return super()._parse(data) # tuple case
+
+    @override
+    def serialize(self, /, *, omit_category: bool = False) -> str:
+        category, tag = self._escape(self.category), self._escape(self.tag)
+        if omit_category:
+            return tag
+        print(f"(category was not omitted for {category}:{tag}")
+        return f"{category}:{tag}"
+
+    @override
+    @classmethod
+    def deserialize(
+            cls, serialized: JSONValue, /, *,
+            # param(s):
+            category_fallback: str = CATEGORY_FALLBACK
+    ) -> Self:
+        if cls._is_input_type(serialized):
+            return cls(serialized, category_fallback=category_fallback)
+        return super().deserialize(serialized)
+
+    # util
+
+    @staticmethod
+    def _escape(text: str, /) -> str:
+        return text.replace(
+            ":", "\\:"
+        )
+
+    @staticmethod
+    def _unescape(text: str, /) -> str:
+        return text.replace(
+            "\\:", ":"
+        )
+
+
+# tags input/data typing
+
+type TagsListInput = Iterable[TagInput | Tag]
+type TagsMapInput  = Mapping[str, Iterable[str]]
+
+type TagsInput = TagsListInput | TagsMapInput
+type TagsData  = Mapping[str, frozenset[str]]
+
+def _is_tagslistinput(value: Any, /) -> TypeGuard[TagsListInput]:
+    return (
+        isinstance(value, Iterable)
+        and not isinstance(value, (str, Mapping))
+
+        #### TODO (consumes iter):
+        # and all(
+        #     isinstance(v, Tag)
+        #     or _is_taginput(v)
+        #     for v in value
+        # )
+    )
+
+def _is_tagsmapinput(value: Any, /) -> TypeGuard[TagsMapInput]:
+    return (
+        isinstance(value, Mapping)
+
+        #### TODO (consumes iter)
+        # and all(
+        #     isinstance(k, str)
+        #     and isinstance(v, Iterable)
+        #     and all(
+        #         isinstance(tag, str) for tag in v
+        #     )
+        #     for k, v in value.items()
+        # )
+    )
+
+
+# multi-tag collection
+
+class Tags(SerializableValue[TagsInput, TagsData]):
+    # init
+
+    # noinspection PyMissingConstructor
+    def __init__(
+            self, unparsed: TagsInput | Self, /, *,
+            # params:
+            category_fallback: str = Tag.CATEGORY_FALLBACK,
+            category_map: dict[str, str] | None = None
+    ):
+        parsed = self._parse(
+            unparsed,
+            category_fallback=category_fallback,
+            category_map=category_map
+        )
+
+        object.__setattr__(self, "_data", parsed)
+
+    # serial
+
+    @override
+    @classmethod
+    def _parse(
+            cls, unparsed: TagsInput | Self, /, *,
+            # params:
+            category_fallback: str = Tag.CATEGORY_FALLBACK,
+            category_map: dict[str, str] | None = None
+    ) -> TagsData:
+        if isinstance(unparsed, Tags):
+            return unparsed._data
+
+        if _is_tagsmapinput(unparsed):
+            mapped = unparsed
+        elif _is_tagslistinput(unparsed):
+            data: dict[str, set[str]] = {}
+            for item in unparsed:
+                tag = cls._parse_tag(
+                    item,
+                    category_fallback=category_fallback,
+                    category_map=category_map
+                )
+                data.setdefault(tag.category, set()).add(
+                    tag.tag
+                )
+            mapped = data
+        else:
+            raise TypeError(
+                f"The provided value {unparsed!r} "
+                f"is in an invalid format."
+            )
+
+        return MappingProxyType({k: frozenset(v) for k, v in mapped.items()})
+
+    @classmethod
+    def _parse_tag(
+            cls, unparsed: TagInput | Tag, /, *,
+            # params:
+            category_fallback: str = Tag.CATEGORY_FALLBACK,
+            category_map: dict[str, str] | None = None
+    ) -> Tag:
+        if isinstance(unparsed, Tag):
+            return unparsed
+
+        if isinstance(unparsed, str):
+            if category_map is not None:
+                category_fallback = category_map.get(unparsed, category_fallback)
+
+        return Tag(unparsed, category_fallback=category_fallback)
 
     @override
     def serialize(self, /) -> JSONValue:
         return cast(JSONValue, {k: sorted(v) for k, v in self.data.items()})
+
+    def serialize_lossy(
+            self, /, *,
+            # param(s):
+            do_sort: bool = True,
+            category_map_cumul: dict[str, set[str]] | None = None
+    ) -> list[str]:
+        category_map = category_map_cumul or self.get_categories_dict_cumul()
+        unique_tags: list[str] = list()
+        for category, tags in self.data.items():
+            for tag in tags:
+                is_unique = len(category_map[tag]) == 1
+                if not is_unique:
+                    print(f"{category!r}, {tag!r}", category_map[tag])
+                unique_tags.append(
+                    Tag((category, tag)).serialize(
+                        omit_category=is_unique
+                    )
+                )
+        if do_sort: unique_tags.sort()
+        return unique_tags
+
 
     # util
 
@@ -50,9 +289,47 @@ class Tags(SerializableValue[TagsInput | None, TagsData]):
         combined: dict[str, set[str]] = {}
 
         for item in to_combine:
-            data = item.data if isinstance(item, Tags) else item
-
+            data = item.data if isinstance(item, Tags) else cls._parse(item)
             for k, v in data.items():
                 combined.setdefault(k, set()).update(v)
 
         return cls(combined)
+
+    def get_categories_dict(
+            self, /, *,
+            # param(s):
+            priority_ordered_list: list[str] | None = None
+    ) -> dict[str, str]:
+        priority_ordered_list = priority_ordered_list or []
+
+        cumul = self.get_categories_dict_cumul()
+        prioritized: dict[str, str] = {}
+
+        for tag in cumul.keys():
+            categs = cumul[tag]
+            for p in priority_ordered_list:
+                if p in categs:
+                    prioritized[tag] = p
+            prioritized[tag] = list(categs)[0]
+
+        return prioritized
+
+    def get_categories_dict_cumul(self, /) -> dict[str, set[str]]:
+        cumul: dict[str, set[str]] = {}
+
+        for category in self.data.keys():
+            for tag in self.data[category]:
+                if tag not in cumul.keys():
+                    cumul[tag] = set()
+                cumul[tag].add(category)
+
+        return cumul
+
+    # typing util
+
+    @override
+    @classmethod
+    def _is_input_type(cls, obj: object, /) -> TypeGuard[TagsInput]:
+        if isinstance(obj, dict):
+            return _is_tagsmapinput(obj)
+        return isinstance(obj, list) and _is_tagslistinput(obj)

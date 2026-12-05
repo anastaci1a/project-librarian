@@ -28,7 +28,7 @@ class Meta(SerializableModel):
 
     uid:  str  = field(factory=Generator.uid_generate)
     name: str  = "Untitled"
-    tags: Tags = field(default=None, converter=Tags)
+    tags: Tags = field(default=Tags([]), converter=Tags)
 
     date_created: SerializableDateTime = field(
         factory=SerializableDateTime.now,

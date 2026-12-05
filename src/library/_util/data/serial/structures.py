@@ -1,10 +1,9 @@
 # dep
 
-from abc         import ABC
-from dataclasses import dataclass
-from attrs       import fields, has
-from types       import UnionType, get_original_bases
-from typing      import Any, ClassVar, Self, TypeGuard, Union, cast, get_args, get_origin, get_type_hints, override
+from abc    import ABC
+from attrs  import fields, frozen, has
+from types  import UnionType, get_original_bases
+from typing import Any, ClassVar, Self, TypeGuard, Union, cast, get_args, get_origin, get_type_hints, override
 
 from ...file  import JSONValue
 from ...parse import ArgParse, bind_type
@@ -14,7 +13,7 @@ from .base    import Serializable
 
 # value
 
-@dataclass(frozen=True, init=False)
+@frozen(init=False)
 class SerializableValue[Input, Data](Serializable, ABC):
     # runtime types
 
