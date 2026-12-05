@@ -156,32 +156,15 @@ type TagsMapInput  = Mapping[str, Iterable[str]]
 type TagsInput = TagsListInput | TagsMapInput
 type TagsData  = Mapping[str, frozenset[str]]
 
-def _is_tagslistinput(value: Any, /) -> TypeGuard[TagsListInput]:
+def _is_tagslistinput(value: Any, /) -> TypeGuard[Iterable[Any]]:
     return (
         isinstance(value, Iterable)
         and not isinstance(value, (str, Mapping))
-
-        #### TODO (consumes iter):
-        # and all(
-        #     isinstance(v, Tag)
-        #     or _is_taginput(v)
-        #     for v in value
-        # )
     )
 
-def _is_tagsmapinput(value: Any, /) -> TypeGuard[TagsMapInput]:
+def _is_tagsmapinput(value: Any, /) -> TypeGuard[Mapping[Any, Any]]:
     return (
         isinstance(value, Mapping)
-
-        #### TODO (consumes iter)
-        # and all(
-        #     isinstance(k, str)
-        #     and isinstance(v, Iterable)
-        #     and all(
-        #         isinstance(tag, str) for tag in v
-        #     )
-        #     for k, v in value.items()
-        # )
     )
 
 
@@ -218,10 +201,16 @@ class Tags(SerializableValue[TagsInput, TagsData]):
         if isinstance(unparsed, Tags):
             return unparsed._data
 
+        data: dict[str, set[str]] = {}
         if _is_tagsmapinput(unparsed):
-            mapped = unparsed
+            for category, name in unparsed.items():
+                if not isinstance(name, str):
+                    raise TypeError(
+                        f"The provided value {unparsed!r} "
+                        f"is in an invalid format (non-str)."
+                    )
+                data.setdefault(category, set()).add(name)
         elif _is_tagslistinput(unparsed):
-            data: dict[str, set[str]] = {}
             for item in unparsed:
                 tag = cls._parse_tag(
                     item,
@@ -231,14 +220,13 @@ class Tags(SerializableValue[TagsInput, TagsData]):
                 data.setdefault(tag.category, set()).add(
                     tag.tag
                 )
-            mapped = data
         else:
             raise TypeError(
                 f"The provided value {unparsed!r} "
                 f"is in an invalid format."
             )
 
-        return MappingProxyType({k: frozenset(v) for k, v in mapped.items()})
+        return MappingProxyType({k: frozenset(v) for k, v in data.items()})
 
     @classmethod
     def _parse_tag(
@@ -253,6 +241,12 @@ class Tags(SerializableValue[TagsInput, TagsData]):
         if isinstance(unparsed, str):
             if category_map is not None:
                 category_fallback = category_map.get(unparsed, category_fallback)
+
+        if not _is_taginput(unparsed): # if is not tuple[str, str]
+            raise TypeError(
+                f"The provided value {unparsed!r} "
+                f"is in an invalid format."
+            )
 
         return Tag(unparsed, category_fallback=category_fallback)
 
@@ -280,7 +274,6 @@ class Tags(SerializableValue[TagsInput, TagsData]):
                 )
         if do_sort: unique_tags.sort()
         return unique_tags
-
 
     # util
 
