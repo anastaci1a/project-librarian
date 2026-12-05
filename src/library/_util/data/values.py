@@ -37,5 +37,5 @@ class SerializablePath(SerializableValue[SomePath, Path]):
         return Path(unparsed)
 
     @override
-    def serialize(self, /) -> JSONValue:
+    def serialize(self, /) -> str:
         return self.__fspath__()

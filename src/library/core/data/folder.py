@@ -1,7 +1,7 @@
 # dep
 
 from pathlib import Path
-from typing  import Callable
+from typing  import Callable, override
 
 from ..._util import JSONFile, FileSystem, WithActiveState, requires_active
 
@@ -47,9 +47,11 @@ class Folder(WithActiveState):
     def __key(self) -> tuple:
         return self.is_active, self.uid, self.name, self.path_root, self.path_meta
 
+    @override
     def __hash__(self) -> int:
         return hash(self.__key)
 
+    @override
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Folder):
             return self.__key == other.__key
