@@ -303,7 +303,6 @@ class Tags(SerializableValue[TagsInput, TagsData]):
             f"{type(serialized).__name__}: {serialized!r}"
         )
 
-
     # util
 
     @classmethod
