@@ -5,10 +5,9 @@ import os
 from attrs     import evolve
 from functools import cached_property
 from pathlib   import Path
-from typing    import Callable
+from typing    import Callable, ClassVar
 
-from .._util       import FileSystem, JSONFile, SomePath, WithActiveState, requires_active
-from .._util.data  import Configurable
+from .._util import FileSystem, JSONFile, SomePath, WithActiveState, requires_active
 
 from .config import LibraryConfig, LibraryPaths
 from .data   import Folder, Meta, Tags
@@ -16,12 +15,13 @@ from .data   import Folder, Meta, Tags
 
 # library
 
-class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState):
+class Library(WithActiveState):
     # const
 
-    _UNCACHE_ON_UPDATE = [
-        "tags", "folder_relpaths"
-    ]
+    _UNCACHE_ON_UPDATE: ClassVar[tuple[str, ...]] = (
+        "_tag_category_map",
+        "folder_relpaths"
+    )
 
     # constr
 
@@ -30,9 +30,8 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
             root: SomePath,
             /, *,
             # config params:
-            config:                   T | None = None,
-            config_create_if_missing: bool     = True,
-            config_allow_overwrite:   bool     = False,
+            config: LibraryConfig | None = None,
+            config_create_if_missing: bool = True,
             # etc param(s):
             load_cache: bool = True,
             # sys:
@@ -42,14 +41,12 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
         self._paths = LibraryPaths.resolve(root)
 
         if not _config_skip_init:
-            self._set_config(
-                self._ConfigType.read_write(
-                    self.paths.config_json,
-                    config_provided = config,
-                    # kwargs
-                    config_create_if_missing = config_create_if_missing,
-                    config_allow_overwrite   = config_allow_overwrite
-                )
+            self._config = LibraryConfig.read_write(
+                self._paths.config_json,
+                config_provided = config,
+                # kwargs
+                config_create_if_missing = config_create_if_missing,
+                config_allow_overwrite   = True # safe, always writes preferred config (provided>found>cls)
             )
             self._activate()
 
@@ -59,8 +56,12 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
     # props
 
     @property
-    def paths(self, /) -> LibraryPaths:
-        return self._paths
+    def tags(self, /) -> Tags:
+        return self._config.tags_all
+
+    @cached_property
+    def _tag_category_map(self, /) -> dict[str, str]:
+        return self._config.tags_all.get_categories_dict()
 
     @property
     def folders(self, /) -> dict[str, Folder]:
@@ -72,12 +73,6 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
     def folder_relpaths(self, /) -> list[Path]:
         return sorted([
             Path(f"./{f.name}") for f in self._folders.values()
-        ])
-
-    @cached_property
-    def tags(self, /) -> Tags:
-        return Tags.combine(*[
-            f.meta.tags for f in self._folders.values()
         ])
 
     # scanning
@@ -107,7 +102,7 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
         self.detach_folders(_recache=False)
 
         folder_names = [
-            d.name for d in os.scandir(self.paths.root)
+            d.name for d in os.scandir(self._paths.root)
             if d.is_dir() and not d.name.startswith(".") # only non-dotfile dirs
         ]
 
@@ -128,10 +123,10 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
             # param(s):
             skip_if_missing: bool = True
     ) -> None:
-        if not self.paths.cached_json.is_file():
+        if not self._paths.cached_json.is_file():
             return
 
-        folder_names = JSONFile.read(self.paths.cached_json)
+        folder_names = JSONFile.read(self._paths.cached_json)
         if not isinstance(folder_names, list) or not all(isinstance(name, str) for name in folder_names):
             raise TypeError("Expected a JSON array of folder names in the library cache")
         self.folders_load(
@@ -178,8 +173,8 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
     def purge_all(self, /) -> None:
         try:
             self.purge_folders(_recache=False)
-            FileSystem.remove_data_file(self.paths.root, self.paths.cached_json)
-            FileSystem.remove_data_file(self.paths.root, self.paths.config_json)
+            FileSystem.remove_data_file(self._paths.root, self._paths.cached_json)
+            FileSystem.remove_data_file(self._paths.root, self._paths.config_json)
         finally:
             self._deactivate()
 
@@ -289,11 +284,11 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
             fill_missing_fields:    bool,
             discard_unknown_fields: bool,
             # sys:
-            _recache: bool = True
+            _recache:          bool = True
     ) -> Folder | None:
         # init config
-        path_folder = self.paths.folder_root(folder_name)
-        path_meta   = self.paths.folder_meta_json(path_folder)
+        path_folder = self._paths.folder_root(folder_name)
+        path_meta   = self._paths.folder_meta_json(path_folder)
 
         if path_meta.is_file():
             # meta exists
@@ -302,7 +297,9 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
                 meta = Meta.deserialize(
                     meta_raw,
                     discard_unknown_fields=discard_unknown_fields,
-                    repair_with_defaults=fill_missing_fields
+                    repair_with_defaults=fill_missing_fields,
+                    tag_category_fallback=self._config.tags_category_default,
+                    tag_category_map=self._tag_category_map
                 )
             except TypeError:
                 if skip_if_incompatible:
@@ -365,7 +362,7 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
         # init config
         meta_not_provided = meta is None
         meta = meta or Meta()
-        path_folder = self.paths.folder_root(meta.name)
+        path_folder = self._paths.folder_root(meta.name)
 
         # handle collisions
         if path_folder.is_dir():
@@ -373,9 +370,9 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
                 return None
             if rename_collisions:
                 # e.g. "Untitled (3)"
-                name_valid = FileSystem.make_valid_subdir_name(self.paths.root, meta.name)
+                name_valid = FileSystem.make_valid_subdir_name(self._paths.root, meta.name)
                 meta = evolve(meta, name=name_valid)
-                path_folder = self.paths.folder_root(meta.name)
+                path_folder = self._paths.folder_root(meta.name)
             elif not allow_overwrite:
                 raise FileExistsError(
                     f"Attempted to create the folder "
@@ -383,7 +380,7 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
                     f"but rename_collisions and allow_overwrite were disabled."
                 )
 
-        path_meta = self.paths.folder_meta_json(path_folder)
+        path_meta = self._paths.folder_meta_json(path_folder)
 
         # verify meta nonexistence
         if path_meta.is_file():
@@ -411,23 +408,40 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
 
     # sys util
 
-    def _write_config(self, /):
-        self.config.write(
-            self.paths.config_json
+    def _write_config(self, /) -> None:
+        self._config.write(
+            self._paths.config_json
         )
 
-    def _write_cache(self, /):
+    def _write_cache(self, /) -> None:
         path_strs = [str(p) for p in self.folder_relpaths]
         JSONFile.write(
-            self.paths.cached_json, path_strs
+            self._paths.cached_json, path_strs
         )
+
+    def _rebuild_tags(
+            self, /, *,
+            # param(s):
+            remove_stale:      bool = False,
+            write_config_json: bool = True
+    ) -> None:
+        tags_existing = {} if remove_stale else self._config.tags_all
+        self._config.tags_all = Tags.combine(
+            tags_existing, *[
+                f.meta.tags for f in self._folders.values()
+            ]
+        )
+        if write_config_json:
+            self._config.write(self._paths.config_json)
 
     def _recache(
             self, /, *,
             # param(s):
-            write_cache_json: bool = True
-    ):
+            write_config_json: bool = True,
+            write_cache_json:  bool = True
+    ) -> None:
         for d in Library._UNCACHE_ON_UPDATE:
             self.__dict__.pop(d, None) # pyright: ignore [reportAttributeAccessIssue]
+        self._rebuild_tags(write_config_json=write_config_json)
         if write_cache_json:
             self._write_cache()

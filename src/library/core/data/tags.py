@@ -3,7 +3,7 @@
 import re
 
 from types  import MappingProxyType
-from typing import Any, ClassVar, Iterable, Mapping, TypeGuard, Self, cast, override
+from typing import Any, ClassVar, KeysView, Iterable, Mapping, TypeGuard, Self, cast, override
 
 from ..._util.file        import JSONValue
 from ..._util.data.serial import SerializableValue
@@ -190,6 +190,12 @@ class Tags(SerializableValue[TagsInput, TagsData]):
 
         object.__setattr__(self, "_data", parsed)
 
+    # prop
+
+    @property
+    def categories(self, /) -> KeysView[str]:
+        return self._data.keys()
+
     # serial
 
     @override
@@ -259,11 +265,11 @@ class Tags(SerializableValue[TagsInput, TagsData]):
 
         return Tag(unparsed, category_fallback=category_fallback)
 
-    def serialize_complete(self, /) -> JSONValue:
+    @override
+    def serialize(self, /) -> JSONValue:
         return cast(JSONValue, {k: sorted(v) for k, v in self.data.items()})
 
-    @override
-    def serialize(
+    def serialize_lossy(
             self, /, *,
             # param(s):
             do_sort: bool = True,
@@ -274,8 +280,6 @@ class Tags(SerializableValue[TagsInput, TagsData]):
         for category, tags in self.data.items():
             for tag in tags:
                 is_unique = len(category_map[tag]) == 1
-                if not is_unique:
-                    print(f"{category!r}, {tag!r}", category_map[tag])
                 unique_tags.append(
                     Tag((category, tag)).serialize(
                         omit_category=is_unique
@@ -321,7 +325,7 @@ class Tags(SerializableValue[TagsInput, TagsData]):
             # param(s):
             priority_ordered_list: list[str] | None = None
     ) -> dict[str, str]:
-        priority_ordered_list = priority_ordered_list or []
+        priority_ordered_list = priority_ordered_list or list(self.categories)
 
         cumul = self.get_categories_dict_cumul()
         prioritized: dict[str, str] = {}
@@ -329,9 +333,11 @@ class Tags(SerializableValue[TagsInput, TagsData]):
         for tag in cumul.keys():
             categs = cumul[tag]
             for p in priority_ordered_list:
+                if tag in prioritized: break
                 if p in categs:
-                    prioritized[tag] = p
-            prioritized[tag] = list(categs)[0]
+                    prioritized[tag] = p; break
+            if tag not in prioritized:
+                prioritized[tag] = list(categs)[0]
 
         return prioritized
 
@@ -351,4 +357,8 @@ class Tags(SerializableValue[TagsInput, TagsData]):
     @override
     @classmethod
     def _is_input_type(cls, obj: object, /) -> TypeGuard[TagsInput]:
-        return _is_tagsmapinput(obj) or _is_tagslistinput(obj)
+        return (
+            isinstance(obj, cls)
+            or _is_tagsmapinput(obj)
+            or _is_tagslistinput(obj)
+        )

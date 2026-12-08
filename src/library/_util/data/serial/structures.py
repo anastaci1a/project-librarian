@@ -125,7 +125,7 @@ class SerializableModel(Serializable):
                 continue
             value = getattr(self, f.name)
             if value is not None or not self.omit_none:
-                result[f.name] = _encode(value)
+                result[f.name] = self._encode_value(value)
 
         return result
 
@@ -143,6 +143,10 @@ class SerializableModel(Serializable):
     # util
 
     @classmethod
+    def _encode_value(cls, value: Any, /) -> JSONValue:
+        return _encode(value)
+
+    @classmethod
     def _decode_fields(
             cls, value: JSONValue,
             /, *,
@@ -150,9 +154,9 @@ class SerializableModel(Serializable):
             skip_none: bool = False
     ) -> dict[str, Any]:
         if not has(cls) or not isinstance(value, dict):
-            raise TypeError(f"Expected a JSON object for attrs model {cls.__name__}")
+            raise TypeError(f"Expected a JSON object for attrs model {cls.__name__}.")
         if not all(isinstance(key, str) for key in value):
-            raise TypeError(f"{cls.__name__} expects string field names")
+            raise TypeError(f"{cls.__name__} expects string field names.")
 
         hints = get_type_hints(cls)
         # noinspection PyDataclass, PyTypeChecker

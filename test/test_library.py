@@ -15,15 +15,12 @@ def test_library_init() -> Library:
     input(f"press enter to load library at \"{LIBRARY_ROOT}\"...")
     lib = Library(LIBRARY_ROOT, load_cache=False)
     print("initialized.")
-    try:
-        lib.load_cache()
-    except TypeError as e:
-        print(f"(err: {e})")
+    lib.load_cache()
     cached = len(lib.folders)
     print(f"loaded {cached} cached folders.\n")
 
-    assert lib.paths.root.is_dir()
-    assert lib.paths.config_json.is_file()
+    assert lib._paths.root.is_dir()
+    assert lib._paths.config_json.is_file()
 
     return lib
 
@@ -49,7 +46,7 @@ def test_library_modif(lib: Library):
         assert f.path_meta.is_file()
 
 def test_library_purge(lib: Library):
-    user_input = input("press enter to purge... (type anything to skip)")
+    user_input = input("press enter to purge... (WARNING: WILL DELETE TAGS)\n(type anything to skip)")
     if user_input != "": print("(skipped.)\n"); return
     lib.purge_all()
     print("done.\n")

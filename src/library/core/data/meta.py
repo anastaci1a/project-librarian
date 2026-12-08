@@ -2,14 +2,14 @@
 
 from attrs   import Factory, evolve, field, frozen
 from pathlib import Path
-from typing  import Callable, ClassVar, Self, override
+from typing  import Any, Callable, ClassVar, Mapping, Self, override
 
 from ..._util             import FileSystem, Generator
 from ..._util.data        import SerializableDateTime, SerializablePath
 from ..._util.data.serial import SerializableModel
 from ..._util.file        import JSONValue, SomePath
 
-from .tags import Tags
+from .tags import Tag, Tags
 
 
 # meta util
@@ -46,19 +46,43 @@ class Meta(SerializableModel):
 
     @override
     @classmethod
+    def _encode_value(cls, value: Any, /) -> JSONValue:
+        if isinstance(value, Tags):
+            return value.serialize_lossy()
+        return super()._encode_value(value)
+
+    @override
+    @classmethod
     def deserialize(
             cls,
             serialized: JSONValue, /,
             *,
-            discard_unknown_fields: bool              = True,
-            repair_with_defaults:   bool              = False,
-            uuid_generator:         Callable[[], str] = Generator.uuid
+            discard_unknown_fields: bool                  = True,
+            repair_with_defaults:   bool                  = False,
+            tag_category_fallback:  str                   = Tag.CATEGORY_FALLBACK,
+            tag_category_map:       dict[str, str] | None = None,
+            uuid_generator:         Callable[[], str]     = Generator.uuid
     ) -> Self:
+        pre_decode = serialized
+
+        # parse tags with param options
+        if isinstance(serialized, Mapping) and "tags" in serialized:
+            pre_decode = serialized | {
+                "tags": Tags.deserialize(
+                    serialized["tags"],
+                    category_fallback=tag_category_fallback,
+                    category_map=tag_category_map
+                )
+            }
+
+        # decode remaining fields
         values = cls._decode_fields(
-            serialized,
+            pre_decode, # pyright: ignore [reportArgumentType]
             discard_unknown_fields=discard_unknown_fields,
             skip_none=repair_with_defaults
         )
+
+        # ext options
         if repair_with_defaults:
             if "uuid" not in values:
                 values["uuid"] = uuid_generator()
@@ -66,6 +90,7 @@ class Meta(SerializableModel):
             missing = {"uuid", "name", "tags", "date_created", "date_modified"} - values.keys()
             if missing:
                 raise TypeError(f"Missing required metadata fields: {sorted(missing)}")
+
         return cls(**values)
 
     # meta-specific

@@ -10,7 +10,7 @@ from .config import AutoLibraryConfig
 
 # auto
 
-class AutoLibrary[T: AutoLibraryConfig](Library[T]):
+class AutoLibrary(Library):
     # constr
 
     def __init__(
@@ -18,9 +18,9 @@ class AutoLibrary[T: AutoLibraryConfig](Library[T]):
             root: SomePath,
             /, *,
             # config params:
-            config:               T | None = None,
-            config_create_if_missing: bool = True,
-            config_allow_overwrite:   bool = False,
+            config: AutoLibraryConfig | None = None,
+            config_create_if_missing:   bool = True,
+            config_allow_overwrite:     bool = False,
             # other params
             load_cache: bool = True
     ) -> None:
@@ -33,14 +33,12 @@ class AutoLibrary[T: AutoLibraryConfig](Library[T]):
         self._folders: dict[str, Folder] = {}
         self._paths = LibraryPaths.resolve(root)
 
-        self._set_config(
-            self._ConfigType.read_write(
-                self.paths.config_json,
-                config_provided = config,
-                # kwargs
-                config_create_if_missing = config_create_if_missing,
-                config_allow_overwrite   = config_allow_overwrite
-            )
+        self._config = AutoLibraryConfig.read_write(
+            self._paths.config_json,
+            config_provided = config,
+            # kwargs
+            config_create_if_missing = config_create_if_missing,
+            config_allow_overwrite   = config_allow_overwrite
         )
         self._activate()
 

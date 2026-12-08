@@ -1,12 +1,14 @@
 # dep
 
-from attrs   import Factory, field, frozen
+from attrs   import Factory, define, field, frozen
 from pathlib import Path
 from typing  import Self
 
 from .._util.data.serial import SerializableModel
 from .._util.data        import Config
 from .._util             import FileSystem, SomePath
+
+from .data import Tags
 
 
 # schema
@@ -15,16 +17,18 @@ from .._util             import FileSystem, SomePath
 class LibrarySchema(SerializableModel):
     lib_config_dir:    str = ".library"
     lib_config_file:   str = "config.json"
+    lib_meta_file:     str = "meta.json"
     lib_cache_file:    str = "cached.json"
     folder_config_dir: str = field(default=Factory(lambda self : self.lib_config_dir, takes_self=True))
-    folder_meta_file:  str = "meta.json"
+    folder_meta_file:  str = field(default=Factory(lambda self : self.lib_meta_file,  takes_self=True))
 
 
 # config
 
-@frozen(kw_only=True)
+@define
 class LibraryConfig(Config):
-    pass
+    tags_all:              Tags = Tags(())
+    tags_category_default: str  = "_"
 
 
 # paths
@@ -53,6 +57,12 @@ class LibraryPaths:
     def config_json(self, /) -> Path:
         return FileSystem.get_child_path(
             self.root, self.schema.lib_config_dir, self.schema.lib_config_file
+        )
+
+    @property
+    def meta_file(self, /) -> Path:
+        return FileSystem.get_child_path(
+            self.root, self.schema.lib_config_dir, self.schema.lib_meta_file
         )
 
     @property
