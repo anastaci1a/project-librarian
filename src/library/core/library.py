@@ -7,7 +7,7 @@ from functools import cached_property
 from pathlib   import Path
 from typing    import Callable
 
-from .._util       import FileSystem, Generator, JSONFile, SomePath, WithActiveState, requires_active
+from .._util       import FileSystem, JSONFile, SomePath, WithActiveState, requires_active
 from .._util.data  import Configurable
 
 from .config import LibraryConfig, LibraryPaths
@@ -30,9 +30,9 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
             root: SomePath,
             /, *,
             # config params:
-            config:               T | None = None,
-            config_create_if_missing: bool = True,
-            config_allow_overwrite:   bool = False,
+            config:                   T | None = None,
+            config_create_if_missing: bool     = True,
+            config_allow_overwrite:   bool     = False,
             # etc param(s):
             load_cache: bool = True,
             # sys:
@@ -157,7 +157,7 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
             for folder in set(self._folders.values()):
                 # noinspection PyProtectedMember
                 folder._deactivate()
-                self._folders.pop(folder.uid)
+                self._folders.pop(folder.uuid)
         finally:
             if _recache: self._recache()
 
@@ -170,7 +170,7 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
         try:
             for folder in set(self._folders.values()):
                 folder.data_delete()
-                self._folders.pop(folder.uid)
+                self._folders.pop(folder.uuid)
         finally:
             if _recache: self._recache()
 
@@ -221,8 +221,8 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
             # params:
             skip_collisions:   bool = False, # overrides all other collision handling
             rename_collisions: bool = True,
-            allow_overwrite:   bool = True, # does nothing by default until rename_collisions is disabled
-            refresh_meta:             bool = False,
+            allow_overwrite:   bool = True,  # does nothing by default until rename_collisions is disabled
+            refresh_meta:      bool = False,
             # sys:
             _recache: bool = True
     ) -> set[Folder]:
@@ -250,16 +250,16 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
             # sys:
             _recache: bool = True
     ) -> None:
-        uids = [folder.uid for folder in folders]
+        uuids = [folder.uuid for folder in folders]
 
-        if len(uids) != len(set(uids)):
-            raise ValueError("Duplicate UIDs in folders being added.")
+        if len(uuids) != len(set(uuids)):
+            raise ValueError("Duplicate UUIDs in folders being added.")
 
-        collisions = self._folders.keys() & set(uids)
+        collisions = self._folders.keys() & set(uuids)
         if collisions:
-            raise ValueError(f"Folder UIDs already loaded: {collisions!r}")
+            raise ValueError(f"Folder UUIDs already loaded: {collisions!r}")
 
-        self._folders.update(zip(uids, folders))
+        self._folders.update(zip(uuids, folders))
 
         if _recache:
             self._recache()
@@ -269,15 +269,15 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
             # sys:
             _recache: bool = True
     ) -> None:
-        uids = {folder.uid for folder in folders}
+        uuids = {folder.uuid for folder in folders}
 
-        invalid = uids - self._folders.keys()
+        invalid = uuids - self._folders.keys()
         if len(invalid) > 0:
-            raise ValueError(f"UIDs of folders to remove are not in library: {invalid!r}")
+            raise ValueError(f"UUIDs of folders to remove are not in library: {invalid!r}")
 
-        for uid in uids:
+        for uuid in uuids:
             # noinspection PyProtectedMember
-            self._folders.pop(uid)._deactivate()
+            self._folders.pop(uuid)._deactivate()
         if _recache: self._recache()
 
     def _folder_load(
@@ -302,8 +302,7 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
                 meta = Meta.deserialize(
                     meta_raw,
                     discard_unknown_fields=discard_unknown_fields,
-                    repair_with_defaults=fill_missing_fields,
-                    uid_generator=self._uid_generate
+                    repair_with_defaults=fill_missing_fields
                 )
             except TypeError:
                 if skip_if_incompatible:
@@ -316,8 +315,8 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
                 meta = evolve(meta, name=folder_name)
                 meta_changed = True
 
-            if meta.uid in self._folders:
-                raise ValueError(f"Folder UID already loaded: {meta.uid!r}")
+            if meta.uuid in self._folders:
+                raise ValueError(f"Folder UUID already loaded: {meta.uuid!r}")
             # overwrite meta if changed internally
             if meta_changed:
                 meta.write(path_meta)
@@ -336,7 +335,7 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
 
             # init new folder
             return self._folder_create(
-                Meta(name=folder_name, uid=self._uid_generate()),
+                Meta(name=folder_name),
 
                 # since no meta exists, renaming is not necessary, and overwrite/refreshing is ok
                 skip_collisions=False,
@@ -365,7 +364,7 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
     ) -> Folder | None:
         # init config
         meta_not_provided = meta is None
-        meta = meta or Meta(uid=self._uid_generate())
+        meta = meta or Meta()
         path_folder = self.paths.folder_root(meta.name)
 
         # handle collisions
@@ -395,8 +394,8 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
                     f"but allow_overwrite was disabled."
                 )
 
-        if meta.uid in self._folders:
-            raise ValueError(f"Folder UID already loaded: {meta.uid!r}")
+        if meta.uuid in self._folders:
+            raise ValueError(f"Folder UUID already loaded: {meta.uuid!r}")
         # create folder/meta
         FileSystem.resolve_parents(path_meta)
         if refresh_meta or meta_not_provided:
@@ -411,12 +410,6 @@ class Library[T: LibraryConfig = LibraryConfig](Configurable[T], WithActiveState
         return folder
 
     # sys util
-
-    def _uid_generate(self, /):
-        return Generator.uid_generate(
-            self.config.folder_uid_len,
-            exclude=self._folders.keys()
-        )
 
     def _write_config(self, /):
         self.config.write(

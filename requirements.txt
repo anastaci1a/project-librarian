@@ -1,4 +1,5 @@
 attrs>=25.3
 typing-extensions
+uuid>=1.30
 # pylnk3~=0.4.3
 # pytest~=9.0.3

@@ -26,8 +26,8 @@ class Folder(WithActiveState):
         return self._meta
 
     @property
-    def uid(self):
-        return self.meta.uid
+    def uuid(self):
+        return self.meta.uuid
 
     @property
     def name(self):
@@ -45,7 +45,7 @@ class Folder(WithActiveState):
 
     @property
     def __key(self) -> tuple:
-        return self.is_active, self.uid, self.name, self.path_root, self.path_meta
+        return self.is_active, self.uuid, self.name, self.path_root, self.path_meta
 
     @override
     def __hash__(self) -> int:

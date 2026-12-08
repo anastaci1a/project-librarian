@@ -26,7 +26,7 @@ class Meta(SerializableModel):
 
     # props
 
-    uid:  str  = field(factory=Generator.uid_generate)
+    uuid: str  = field(factory=Generator.uuid)
     name: str  = "Untitled"
     tags: Tags = field(default=Tags([]), converter=Tags)
 
@@ -50,9 +50,9 @@ class Meta(SerializableModel):
             cls,
             serialized: JSONValue, /,
             *,
-            discard_unknown_fields: bool = True,
-            repair_with_defaults:   bool = False,
-            uid_generator: Callable[[], str] = Generator.uid_generate
+            discard_unknown_fields: bool              = True,
+            repair_with_defaults:   bool              = False,
+            uuid_generator:         Callable[[], str] = Generator.uuid
     ) -> Self:
         values = cls._decode_fields(
             serialized,
@@ -60,10 +60,10 @@ class Meta(SerializableModel):
             skip_none=repair_with_defaults
         )
         if repair_with_defaults:
-            if "uid" not in values:
-                values["uid"] = uid_generator()
+            if "uuid" not in values:
+                values["uuid"] = uuid_generator()
         else:
-            missing = {"uid", "name", "tags", "date_created", "date_modified"} - values.keys()
+            missing = {"uuid", "name", "tags", "date_created", "date_modified"} - values.keys()
             if missing:
                 raise TypeError(f"Missing required metadata fields: {sorted(missing)}")
         return cls(**values)
@@ -71,7 +71,7 @@ class Meta(SerializableModel):
     # meta-specific
 
     def get_reset(self) -> Self:
-        return type(self)(uid=self.uid, name=self.name)
+        return type(self)(uuid=self.uuid, name=self.name)
 
     def get_refreshed(self, root: Path) -> Self:
         children = FileSystem.get_children(
