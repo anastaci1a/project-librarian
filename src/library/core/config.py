@@ -15,17 +15,16 @@ from .data import Tags
 
 @frozen(kw_only=True)
 class LibrarySchema(SerializableModel):
-    lib_config_dir:    str = ".library"
-    lib_config_file:   str = "config.json"
-    lib_meta_file:     str = "meta.json"
-    lib_cache_file:    str = "cached.json"
-    folder_config_dir: str = field(default=Factory(lambda self : self.lib_config_dir, takes_self=True))
-    folder_meta_file:  str = field(default=Factory(lambda self : self.lib_meta_file,  takes_self=True))
+    lib_config_dir:     str = ".library"
+    lib_config_file:    str = "config.json"
+    lib_cache_file:     str = "cached.json"
+    folder_config_dir:  str = field(default=Factory(lambda self : self.lib_config_dir,  takes_self=True))
+    folder_config_file: str = field(default=Factory(lambda self : self.lib_config_file, takes_self=True))
 
 
 # config
 
-@define
+@define(kw_only=True)
 class LibraryConfig(Config):
     tags_all:              Tags = Tags(())
     tags_category_default: str  = "_"
@@ -60,12 +59,6 @@ class LibraryPaths:
         )
 
     @property
-    def meta_file(self, /) -> Path:
-        return FileSystem.get_child_path(
-            self.root, self.schema.lib_config_dir, self.schema.lib_meta_file
-        )
-
-    @property
     def cached_json(self, /) -> Path:
         return FileSystem.get_child_path(
             self.root, self.schema.lib_config_dir, self.schema.lib_cache_file
@@ -76,7 +69,7 @@ class LibraryPaths:
             raise ValueError(f"Expected a single folder name: {name!r}")
         return FileSystem.get_child_path(self.root, name)
 
-    def folder_meta_json(self, folder_root: SomePath, /) -> Path:
+    def folder_config_json(self, folder_root: SomePath, /) -> Path:
         return FileSystem.get_child_path(
-            folder_root, self.schema.folder_config_dir, self.schema.folder_meta_file
+            folder_root, self.schema.folder_config_dir, self.schema.folder_config_file
         )

@@ -284,11 +284,11 @@ class Library(WithActiveState):
             fill_missing_fields:    bool,
             discard_unknown_fields: bool,
             # sys:
-            _recache:          bool = True
+            _recache: bool = True
     ) -> Folder | None:
         # init config
         path_folder = self._paths.folder_root(folder_name)
-        path_meta   = self._paths.folder_meta_json(path_folder)
+        path_meta   = self._paths.folder_config_json(path_folder)
 
         if path_meta.is_file():
             # meta exists
@@ -380,7 +380,7 @@ class Library(WithActiveState):
                     f"but rename_collisions and allow_overwrite were disabled."
                 )
 
-        path_meta = self._paths.folder_meta_json(path_folder)
+        path_meta = self._paths.folder_config_json(path_folder)
 
         # verify meta nonexistence
         if path_meta.is_file():
