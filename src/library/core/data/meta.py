@@ -93,7 +93,7 @@ class Meta(SerializableModel):
 
         return cls(**values)
 
-    # meta-specific
+    # meta util
 
     def get_reset(self) -> Self:
         return type(self)(uuid=self.uuid, name=self.name)
