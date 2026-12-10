@@ -76,6 +76,9 @@ class Folder(WithActiveState):
     # data
 
     @requires_active
-    def data_delete(self, /) -> None:
-        FileSystem.remove_data_file(self.path_root, self.path_meta)
+    def data_delete(self, /, *, ignore_not_found: bool = True) -> None:
+        FileSystem.remove_data_file(
+            self.path_root, self.path_meta,
+            ignore_not_found=ignore_not_found
+        )
         self._deactivate()

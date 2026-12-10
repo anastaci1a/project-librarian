@@ -6,7 +6,7 @@ from attrs     import evolve
 from functools import cached_property
 from pathlib   import Path
 from types     import MappingProxyType
-from typing    import Callable, ClassVar, Mapping
+from typing    import ClassVar, Mapping
 
 from ..._util import FileSystem, JSONFile, SomePath, WithActiveState, requires_active
 
@@ -20,16 +20,20 @@ from .config import CollectionConfig, CollectionPaths, CollectionSchema
 class FolderCollection(WithActiveState):
     # const
 
-    # noinspection PyClassVar
-    _META_GET_REFRESHED: ClassVar[Callable[[Meta, Path], Meta]] = staticmethod(
-        Meta.get_refreshed
-    )
-
     _UNCACHE_ON_UPDATE: ClassVar[tuple[str, ...]] = (
         "_tag_category_map",
         "folder_relpaths",
         "folders"
     )
+
+    # noinspection PyPep8Naming
+    @property
+    def _META_GET_REFRESHED(self):
+        def get_refreshed(meta: Meta, path: Path):
+            return self._meta_get_refreshed(
+                meta, path
+            )
+        return get_refreshed
 
     # constr
 
@@ -106,7 +110,7 @@ class FolderCollection(WithActiveState):
             # sys:
             _recache: bool = True
     ) -> None:
-        self.detach_folders(_recache=False)
+        self.folders_detach_all(_recache=False)
 
         folder_names = [
             d.name for d in os.scandir(self._paths.root)
@@ -150,40 +154,84 @@ class FolderCollection(WithActiveState):
     # destructive ops
 
     @requires_active
-    def detach_folders(
+    def purge_entire(
+            self, /, *,
+            # param(s):
+            ignore_file_not_found: bool = True,
+    ) -> None:
+        self.folders_purge_all(
+            ignore_file_not_found=ignore_file_not_found,
+            _recache=False
+        )
+        FileSystem.remove_data_file(self._paths.root, self._paths.cached_json, ignore_not_found=ignore_file_not_found)
+        FileSystem.remove_data_file(self._paths.root, self._paths.config_json, ignore_not_found=ignore_file_not_found)
+        self._deactivate()
+
+    @requires_active
+    def folders_purge_all(
+            self, /, *,
+            # param(s):
+            ignore_file_not_found: bool = True,
+            # sys:
+            _recache: bool = True
+    ) -> None:
+        self.folders_purge(
+            *tuple(self._folders),
+            ignore_file_not_found=ignore_file_not_found,
+            _recache=_recache
+        )
+
+    @requires_active
+    def folders_detach_all(
             self, /, *,
             # sys:
             _recache: bool = True
     ) -> None:
-        try:
-            for folder in set(self._folders.values()):
-                # noinspection PyProtectedMember
-                folder._deactivate()
-                self._folders.pop(folder.uuid)
-        finally:
-            if _recache: self._recache()
+        self.folders_detach(
+            *self._folders.keys(),
+            _recache=_recache
+        )
 
     @requires_active
-    def purge_folders(
-            self, /, *,
+    def folders_purge(
+            self, /,
+            *folders_or_uuids: Folder | str,
+            # params:
+            ignore_not_in_collection: bool = True,
+            ignore_file_not_found:    bool = True,
             # sys:
             _recache: bool = True
     ) -> None:
         try:
-            for folder in set(self._folders.values()):
-                folder.data_delete()
-                self._folders.pop(folder.uuid)
+            for folders_or_uuid in folders_or_uuids:
+                f = self._folder_get(folders_or_uuid)
+                f.data_delete(ignore_not_found=ignore_file_not_found)
+                self._folders.pop(f.uuid)
+        except KeyError:
+            if not ignore_not_in_collection:
+                raise
         finally:
             if _recache: self._recache()
 
     @requires_active
-    def purge_all(self, /) -> None:
+    def folders_detach(
+            self, /,
+            *folders_or_uuids: Folder | str,
+            # param(s):
+            ignore_not_in_collection: bool = True,
+            # sys:
+            _recache: bool = True
+    ) -> None:
         try:
-            self.purge_folders(_recache=False)
-            FileSystem.remove_data_file(self._paths.root, self._paths.cached_json)
-            FileSystem.remove_data_file(self._paths.root, self._paths.config_json)
+            for folders_or_uuid in folders_or_uuids:
+                f = self._folder_get(folders_or_uuid)
+                f._deactivate()
+                self._folders.pop(f.uuid)
+        except KeyError:
+            if not ignore_not_in_collection:
+                raise
         finally:
-            self._deactivate()
+            if _recache: self._recache()
 
     # folder ops
 
@@ -223,7 +271,7 @@ class FolderCollection(WithActiveState):
             # params:
             skip_collisions:   bool = False, # overrides all other collision handling
             rename_collisions: bool = True,
-            allow_overwrite:   bool = True,  # does nothing by default until rename_collisions is disabled
+            allow_overwrite:   bool = True,  # does nothing when rename_collisions is also True
             refresh_meta:      bool = False,
             # sys:
             _recache: bool = True
@@ -413,6 +461,31 @@ class FolderCollection(WithActiveState):
             folder, _recache=_recache
         )
         return folder
+
+    def _folder_get(self, folder_or_uuid: Folder | str, /) -> Folder:
+        if isinstance(folder_or_uuid, Folder):
+            folder_or_uuid = folder_or_uuid.uuid
+        if isinstance(folder_or_uuid, str):
+            f = self._folders.get(folder_or_uuid)
+            if f is not None:
+                return f
+        else:
+            # for safety, may accept unchecked user input
+            raise TypeError(
+                f"{type(self).__name__} cannot accept "
+                f"{type(folder_or_uuid)}: {folder_or_uuid!r} for folder lookup, "
+                f"expected type {str.__name__} or {Folder.__name__}."
+            )
+        raise KeyError(
+            f"{type(self).__name__} cannot accept "
+            f"the provided {type(folder_or_uuid)}: {folder_or_uuid!r} for folder lookup, "
+            f"is not present in this collection."
+        )
+
+    # meta
+
+    def _meta_get_refreshed(self, meta: Meta, path: Path) -> Meta:
+        return meta.get_refreshed(path)
 
     # sys util
 
