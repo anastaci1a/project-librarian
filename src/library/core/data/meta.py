@@ -57,11 +57,11 @@ class Meta(SerializableModel):
             cls,
             serialized: JSONValue, /,
             *,
-            discard_unknown_fields: bool                  = True,
-            repair_with_defaults:   bool                  = False,
-            tag_category_fallback:  str                   = Tag.CATEGORY_FALLBACK,
-            tag_category_map:       dict[str, str] | None = None,
-            uuid_generator:         Callable[[], str]     = Generator.uuid
+            ignore_unknown_fields: bool                  = True,
+            repair_with_defaults:  bool                  = False,
+            tag_category_fallback: str                   = Tag.CATEGORY_FALLBACK,
+            tag_category_map:      dict[str, str] | None = None,
+            uuid_generator:        Callable[[], str]     = Generator.uuid
     ) -> Self:
         pre_decode = serialized
 
@@ -78,7 +78,7 @@ class Meta(SerializableModel):
         # decode remaining fields
         values = cls._decode_fields(
             pre_decode, # pyright: ignore [reportArgumentType]
-            discard_unknown_fields=discard_unknown_fields,
+            ignore_unknown_fields=ignore_unknown_fields,
             skip_none=repair_with_defaults
         )
 

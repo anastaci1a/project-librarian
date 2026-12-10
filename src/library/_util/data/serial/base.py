@@ -9,7 +9,7 @@ from ...file import JSONFile, JSONValue, SomePath
 # base
 
 class Serializable(ABC):
-    # interf
+    # serial
 
     @abstractmethod
     def serialize(self, /) -> JSONValue:
@@ -22,7 +22,7 @@ class Serializable(ABC):
         """Parse and initialize from `JSONValue`"""
         raise NotImplementedError
 
-    # file util
+    # file
 
     def write(self, outfile: SomePath, /) -> None:
         JSONFile.write(outfile, self.serialize())

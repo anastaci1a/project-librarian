@@ -1,11 +1,12 @@
 # dep
 
-from abc    import ABC
-from attrs  import fields, frozen, has
-from types  import UnionType, get_original_bases
-from typing import Any, ClassVar, Self, TypeGuard, Union, cast, get_args, get_origin, get_type_hints, override
+from abc     import ABC
+from attrs   import fields, frozen, has
+from pathlib import Path
+from types   import UnionType, get_original_bases
+from typing  import Any, ClassVar, Self, TypeGuard, Union, cast, get_args, get_origin, get_type_hints, override
 
-from ...file  import JSONValue
+from ...file  import JSONFile, JSONValue, SomePath
 from ...parse import ArgParse, bind_type
 
 from .base    import Serializable
@@ -109,6 +110,8 @@ class SerializableValue[Input, Data](Serializable, ABC):
 # model
 
 class SerializableModel(Serializable):
+    # config
+
     omit_none: ClassVar[bool] = False
 
     # serial
@@ -131,16 +134,27 @@ class SerializableModel(Serializable):
 
     @classmethod
     @override
-    def deserialize(cls, serialized: JSONValue, /, *, discard_unknown_fields: bool = True) -> Self:
+    def deserialize(cls, serialized: JSONValue, /, *, ignore_unknown_fields: bool = True) -> Self:
         # noinspection PyArgumentList
         return cls(
             **cls._decode_fields(
                 serialized,
-                discard_unknown_fields=discard_unknown_fields
+                ignore_unknown_fields=ignore_unknown_fields
             )
         )
 
-    # util
+    # file
+
+    @override
+    def write(self, outfile: SomePath, /, *, preserve_unknown_fields: bool = True) -> None:
+        if not preserve_unknown_fields or not Path(outfile).is_file():
+            JSONFile.write(outfile, self.serialize())
+            return
+
+        found_json = JSONFile.read(outfile)
+        JSONFile.write(outfile, found_json | self.serialize())
+
+    # serial util
 
     @classmethod
     def _encode_value(cls, value: Any, /) -> JSONValue:
@@ -150,7 +164,7 @@ class SerializableModel(Serializable):
     def _decode_fields(
             cls, value: JSONValue,
             /, *,
-            discard_unknown_fields: bool,
+            ignore_unknown_fields: bool,
             skip_none: bool = False
     ) -> dict[str, Any]:
         if not has(cls) or not isinstance(value, dict):
@@ -163,7 +177,7 @@ class SerializableModel(Serializable):
         aliases = {f.name: f.alias for f in fields(cls) if f.init}
         unknown = value.keys() - aliases.keys()
 
-        if unknown and not discard_unknown_fields:
+        if unknown and not ignore_unknown_fields:
             raise TypeError(f"Unknown field(s) for {cls.__name__}: {sorted(unknown)}")
         return {
             aliases[k]: _decode(hints[k], v, f"{cls.__name__}.{k}")

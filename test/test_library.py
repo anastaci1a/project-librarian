@@ -1,8 +1,6 @@
 # dep
 
-from pathlib import Path
-
-from library._util.file import FileSystem
+from library._util.file import FileSystem, SomePath
 from library.core       import Library
 
 from util import random_metas
@@ -15,8 +13,7 @@ LIBRARY_ROOT = "./test/example-library-root"
 
 # tests
 
-def test_library_init() -> Library:
-    root = Path(LIBRARY_ROOT)
+def test_library_init(root: SomePath) -> Library:
     input(f"press enter to create/load library at {root!r}...")
     lib = Library(root, load_cache=False)
 
@@ -47,7 +44,7 @@ def test_library_rescan(lib: Library) -> None:
     print(f"found and loaded {len(lib.folders) - start_amt} new folders.\n")
 
 def test_library_modif(lib: Library, /, *, amt_default: int = 5) -> None:
-    print(f"enter the amount folders to create/remove... (0-1000)")
+    print(f"enter the amount of folders to create/remove... (0-1000)")
     amt = -1
     while amt < 0 or amt > 1000:
         try:
@@ -70,7 +67,7 @@ def test_library_modif(lib: Library, /, *, amt_default: int = 5) -> None:
         *metas,
         rename_collisions=True,
         allow_overwrite=False, # (redundant, technically)
-        refresh_meta=True
+        refresh_meta=False
     )
 
     assert len(folders) == amt
@@ -124,7 +121,7 @@ def test_library_purge(lib: Library) -> None:
 
 if __name__ == "__main__":
     print()
-    lib = test_library_init()
+    lib = test_library_init(LIBRARY_ROOT)
     test_library_rescan(lib)
     test_library_modif(lib)
     test_library_purge(lib)

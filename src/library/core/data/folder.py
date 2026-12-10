@@ -60,18 +60,30 @@ class Folder(WithActiveState):
     # meta
 
     @requires_active
-    def meta_reset(self, /, *, get_reset: Callable[[Meta], Meta] = Meta.get_reset) -> None:
-        self._meta = get_reset(self._meta)
-        self.meta_write()
-
-    @requires_active
-    def meta_refresh(self, /, *, get_refreshed: Callable[[Meta, Path], Meta] = Meta.get_refreshed) -> None:
-        self._meta = get_refreshed(self._meta, self.path_root)
-        self.meta_write()
-
-    @requires_active
     def meta_write(self, /) -> None:
         JSONFile.write(self.path_meta, self.meta.serialize())
+
+    @requires_active
+    def _meta_reset(
+            self, get_reset: Callable[[Meta], Meta] = Meta.get_reset,
+            /, *,
+            # param(s):
+            write_new: bool = True
+    ) -> None:
+        self._meta = get_reset(self._meta)
+        if write_new:
+            self.meta_write()
+
+    @requires_active
+    def _meta_refresh(
+            self, get_refreshed: Callable[[Meta, Path], Meta] = Meta.get_refreshed,
+            /, *,
+            # param(s):
+            write_new: bool = True
+    ) -> None:
+        self._meta = get_refreshed(self._meta, self.path_root)
+        if write_new:
+            self.meta_write()
 
     # data
 

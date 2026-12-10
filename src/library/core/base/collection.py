@@ -95,18 +95,19 @@ class FolderCollection(WithActiveState):
     @requires_active
     def meta_refresh(self, /) -> None:
         for f in self._folders.values():
-            f.meta_refresh(get_refreshed=self._META_GET_REFRESHED)
+            # noinspection PyProtectedMember
+            f._meta_refresh(self._META_GET_REFRESHED)
         self._recache(write_cache_json=False) # tags are not in */cache.json
 
     @requires_active
     def rescan(
             self, /, *,
             # params:
-            skip_if_incompatible:   bool = False,
-            skip_if_missing:        bool = False,
-            create_if_missing:      bool = True,
-            fill_missing_fields:    bool = True,
-            discard_unknown_fields: bool = True,
+            skip_if_incompatible:  bool = False,
+            skip_if_missing:       bool = False,
+            create_if_missing:     bool = True,
+            ignore_unknown_fields: bool = True,
+            fill_missing_fields:   bool = True,
             # sys:
             _recache: bool = True
     ) -> None:
@@ -123,8 +124,8 @@ class FolderCollection(WithActiveState):
             skip_if_incompatible=skip_if_incompatible,
             skip_if_missing=skip_if_missing,
             create_if_missing=create_if_missing,
+            ignore_unknown_fields=ignore_unknown_fields,
             fill_missing_fields=fill_missing_fields,
-            discard_unknown_fields=discard_unknown_fields,
             _recache=_recache
         )
 
@@ -239,11 +240,11 @@ class FolderCollection(WithActiveState):
     def folders_load(
             self, /, *folder_names: str,
             # params:
-            skip_if_incompatible:   bool = False,
-            skip_if_missing:        bool = False,
-            create_if_missing:      bool = True,
-            fill_missing_fields:    bool = False,
-            discard_unknown_fields: bool = False,
+            skip_if_incompatible:  bool = False,
+            skip_if_missing:       bool = False,
+            create_if_missing:     bool = True,
+            fill_missing_fields:   bool = False,
+            ignore_unknown_fields: bool = True,
             # sys:
             _recache: bool = True
     ) -> set[Folder]:
@@ -256,7 +257,7 @@ class FolderCollection(WithActiveState):
                     skip_if_missing=skip_if_missing,
                     create_if_missing=create_if_missing,
                     fill_missing_fields=fill_missing_fields,
-                    discard_unknown_fields=discard_unknown_fields,
+                    ignore_unknown_fields=ignore_unknown_fields,
                     _recache=False # recache once at end
                 )
                 if folder is not None:
@@ -333,11 +334,11 @@ class FolderCollection(WithActiveState):
     def _folder_load(
             self, folder_name: str, /, *,
             # params:
-            skip_if_incompatible:   bool,
-            skip_if_missing:        bool,
-            create_if_missing:      bool,
-            fill_missing_fields:    bool,
-            discard_unknown_fields: bool,
+            skip_if_incompatible:  bool,
+            skip_if_missing:       bool,
+            create_if_missing:     bool,
+            ignore_unknown_fields: bool,
+            fill_missing_fields:   bool,
             # sys:
             _recache: bool = True
     ) -> Folder | None:
@@ -351,7 +352,7 @@ class FolderCollection(WithActiveState):
             try:
                 meta = Meta.deserialize(
                     meta_raw,
-                    discard_unknown_fields=discard_unknown_fields,
+                    ignore_unknown_fields=ignore_unknown_fields,
                     repair_with_defaults=fill_missing_fields,
                     tag_category_fallback=self._config.tags_category_default,
                     tag_category_map=self._tag_category_map
@@ -369,6 +370,7 @@ class FolderCollection(WithActiveState):
 
             if meta.uuid in self._folders:
                 raise ValueError(f"Folder UUID already loaded: {meta.uuid!r}")
+
             # overwrite meta if changed internally
             if meta_changed:
                 meta.write(path_meta)
@@ -455,7 +457,9 @@ class FolderCollection(WithActiveState):
         folder = Folder(meta, path_folder, path_meta)
 
         if refresh_meta or meta_not_provided:
-            folder.meta_refresh(get_refreshed=self._META_GET_REFRESHED)
+            # noinspection PyProtectedMember
+            folder._meta_refresh(self._META_GET_REFRESHED, write_new=False)
+        folder.meta_write()
 
         self._folders_add_internal(
             folder, _recache=_recache
