@@ -5,8 +5,8 @@ import re
 from types  import MappingProxyType
 from typing import Any, ClassVar, KeysView, Iterable, Mapping, TypeGuard, Self, cast, override
 
-from ..._util.file        import JSONValue
 from ..._util.data.serial import SerializableValue
+from ..._util.file        import JSONValue
 
 
 # tag input typing

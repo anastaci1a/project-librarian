@@ -1,12 +1,12 @@
 # dep
 
-from attrs   import Factory, define, field, frozen
+from attrs   import define, field, frozen
 from pathlib import Path
 from typing  import Self
 
-from ..._util.data.serial import SerializableModel
-from ..._util.data        import Config
 from ..._util             import FileSystem, SomePath
+from ..._util.data        import Config
+from ..._util.data.serial import SerializableModel
 
 from ..data import Tags
 
