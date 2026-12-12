@@ -13,7 +13,7 @@ LIBRARY_ROOT = "./test/example-library-root"
 
 # tests
 
-def test_library_init(root: SomePath) -> Library:
+def test_library_init(root: SomePath, /) -> Library:
     input(f"press enter to create/load library at {root!r}...")
     lib = Library(root, load_cache=False)
 
@@ -33,7 +33,7 @@ def test_library_init(root: SomePath) -> Library:
 
     return lib
 
-def test_library_rescan(lib: Library) -> None:
+def test_library_rescan(lib: Library, /) -> None:
     input("press enter to rescan...")
     start_amt = len(lib.folders); lib.rescan()
 

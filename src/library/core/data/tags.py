@@ -185,7 +185,7 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             self, unparsed: TagsInput | Self, /, *,
             # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            category_map: dict[str, str] | None = None
+            category_map: dict[str, str] | Self | None = None
     ):
         parsed = self._parse(
             unparsed,
@@ -229,7 +229,7 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             cls, unparsed: TagsInput | Self, /, *,
             # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            category_map: dict[str, str] | None = None
+            category_map: dict[str, str] | Self | None = None
     ) -> TagsData:
         if isinstance(unparsed, Tags):
             return unparsed._data
@@ -279,25 +279,33 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             cls, unparsed: TagInput | Tag, /, *,
             # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            category_map: dict[str, str] | None = None
+            category_map: dict[str, str] | Self | None = None
     ) -> Tag:
         if isinstance(unparsed, Tag):
             return unparsed
 
         if isinstance(unparsed, str):
             if category_map is not None:
-                category_fallback = category_map.get(unparsed, category_fallback)
+                if isinstance(category_map, cls):
+                    category_map = category_map.get_categories_dict()
+                if isinstance(category_map, dict):
+                    category_fallback = category_map.get(unparsed, category_fallback)
 
         return Tag(unparsed, category_fallback=category_fallback)
 
     @override
-    def serialize(self, /) -> JSONValue:
-        return cast(JSONValue, {k: sorted(v) for k, v in self.data.items()})
+    def serialize(
+            self, /, *,
+            # param(s):
+            do_sort: bool = False
+    ) -> JSONValue:
+        sort_method = (lambda v : sorted(v)) if do_sort else (lambda v : v)
+        return cast(JSONValue, {k: sort_method(v) for k, v in self.data.items()})
 
     def serialize_lossy(
             self, /, *,
             # param(s):
-            do_sort: bool = True,
+            do_sort: bool = False,
             category_map_cumul: dict[str, set[str]] | None = None
     ) -> JSONValue:
         category_map = category_map_cumul or self.get_categories_dict_cumul()
@@ -318,7 +326,7 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             cls, serialized: JSONValue, /, *,
             # param(s):
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            category_map: dict[str, str] | None = None
+            category_map: dict[str, str] | Self | None = None
     ) -> Self:
         if cls._is_input_type(serialized):
             return cls(

@@ -1,49 +1,126 @@
 # dep
 
-from library._util import JSONFile # prot access only for testing
+from pathlib import Path
+
+from library._util import JSONFile, SomePath # prot access only for testing
 
 from library.core.data import Meta, Tags
 
+from _util import random_metas, random_tags
+
+
+# const
+
+META_TEMP_FILE = "./test/meta_temp.json"
+
+
 # tests
 
-def test_meta():
-    print("META TEST")
+def test_tags_full_serial_integrity(tag_amt: int = 50):
+    user_input = input(f"press enter to test tags serialization... (type anything to skip) ")
+    if user_input != "": print("skipped.\n")
 
-    meta = Meta(tags={"Status": {"Inactive"}})
-    print("1:", meta)
-    # expected: Meta(name="Untitled", ..., tags: Mapping[str, frozenset[str]], ...)
+    tags = random_tags(tag_amt)
 
-    meta_dict = meta.serialize()
-    print("2:", meta_dict)
-    # expected: {"name": "Untitled", ..., "tags": dict[str, list[str]], ...}
+    assert len(tags) == tag_amt
 
-    testfile = "./test.temp.json"
-    JSONFile.write(testfile, meta_dict)
-    meta_dict_fromfile = JSONFile.read(testfile)
-    print("3:", meta_dict_fromfile)
-    # expected: {"name": "Untitled", ..., "tags": dict[str, list[str]], ...}
+    tags_serialized = tags.serialize()
+    tags_deserialized = Tags.deserialize(tags_serialized)
 
-    meta_from_file = Meta.deserialize(meta_dict_fromfile)
-    print("4:", meta_from_file)
-    # expected: Meta(name="Untitled", ..., tags: Mapping[str, frozenset[str]], ...)
+    assert len(tags_deserialized) == tag_amt
+    assert len(tags_deserialized.categories) == len(tags.categories)
+    assert tags == tags_deserialized
 
-    print("5:", meta == meta_from_file)
-    # expected: True
+    print("done.\n")
 
-def test_tags():
-    print("TAG TEST")
+def test_tags_lossy_serial_integrity(tag_amt: int = 50):
+    user_input = input(f"press enter to test tags lossy serialization... (type anything to skip) ")
+    if user_input != "": print("skipped.\n")
 
-    combined_immut = Tags.combine(
-        {"Category": {"Package"}, "Language": {"Java"}},
-        {"Category": {"Mobile"}, "Language": {"Kotlin"}},
-        {"Category": {"Web"}, "Language": {"HTML", "Typescript"}}
+    tags = random_tags(tag_amt)
+
+    assert len(tags) == tag_amt
+
+    tags_serialized = tags.serialize_lossy()
+    tags_deserialized = Tags.deserialize(tags_serialized, category_map=tags)
+
+    assert len(tags_deserialized) == tag_amt
+    assert len(tags_deserialized.categories) == len(tags.categories)
+    assert tags == tags_deserialized
+
+    print("done.\n")
+
+def test_tags_combine_integrity():
+    user_input = input(f"press enter to test combining tags... (type anything to skip) ")
+    if user_input != "": print("skipped.\n")
+
+    tags = random_tags()
+    tags_disjunct = tuple(
+        Tags((c, n) for n in tags.data[c])
+        for c in tags.categories
     )
-    print("1:", combined_immut.serialize())
-    # expected: {"Category": ["Mobile", "Package", "Web"], "Language": ["HTML", "Java", "Kotlin", "Typescript"]}
+
+    assert len(tags.categories) == len(tags_disjunct) > 1
+
+    tags_reconstr = Tags.combine(
+        *tags_disjunct
+    )
+
+    assert tags == tags_reconstr
+
+    print("done.\n")
+
+def test_meta_read_write_integrity(outfile: SomePath, /) -> None:
+    user_input = input(f"press enter to test metadata reads/writes... (type anything to skip) ")
+    if user_input != "": print("skipped.\n")
+
+    outfile_path = Path(outfile)
+
+    unknown_fields = {
+        f"extra_field_{i}": f"unknown value {i}"
+        for i in range(10)
+    }
+    JSONFile.write(outfile_path, unknown_fields)
+
+    assert outfile_path.is_file()
+
+    (meta,) = random_metas(1)
+    meta.write(outfile_path, preserve_unknown_fields=True)
+
+    assert outfile_path.is_file()
+
+    outfile_json = JSONFile.read(outfile_path)
+    meta_from_file = Meta.read(outfile_path)
+    outfile_path.unlink()
+
+    assert not outfile_path.is_file()
+    assert meta == meta_from_file
+    assert isinstance(outfile_json, dict)
+    for k, v in unknown_fields:
+        assert k in outfile_json
+        assert outfile_json[k] == v
+
+    meta.write(outfile_path, preserve_unknown_fields=False)
+
+    assert outfile_path.is_file()
+
+    outfile_json = JSONFile.read(outfile_path)
+    meta_from_file = Meta.read(outfile_path)
+    outfile_path.unlink()
+
+    assert not outfile_path.is_file()
+    assert meta == meta_from_file
+    assert isinstance(outfile_json, dict)
+    for k, v in unknown_fields:
+        assert k not in outfile_json
+
+    print("done.\n")
 
 
 # main
 
 if __name__ == "__main__":
-    test_meta()
-    test_tags()
+    test_tags_full_serial_integrity()
+    test_tags_lossy_serial_integrity()
+    test_tags_combine_integrity()
+    test_meta_read_write_integrity(META_TEMP_FILE)

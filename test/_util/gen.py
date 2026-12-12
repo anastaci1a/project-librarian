@@ -1,9 +1,10 @@
 # dep
 
-from random import choice, randrange
-from typing import Callable
+from math   import ceil
+from random import choice, randrange, sample
+from typing import Callable, Sequence
 
-from library.core.data import Meta, Tag, Tags
+from library.core.data import Meta, Tags
 
 from .const import AI_COULD_NEVER, ALPHANUM
 
@@ -23,42 +24,91 @@ def random_bigname(
         for _ in range(randrange(1, 4))
     ])
 
-def random_tagset() -> Tags:
-    return Tags({
-        # category
-        "".join([
-            # char
-            choice(ALPHANUM) for _ in range(randrange(1, 5))
-        ]).upper():
-        # names
-        set(
-            # name
-            "".join([
-                # char
-                choice(ALPHANUM) for _ in range(randrange(1, 5))
-            ]).lower() for _ in range(randrange(10, 20))
-        ) for _ in range(randrange(10, 20))
-    })
+def random_tags(
+        amt: int = 10,
+        /, *,
+        collisions_percent: float = 0.3,
+        categories_amt: int | None = None,
+        name_pool: Sequence[str] = AI_COULD_NEVER
+) -> Tags:
+    if collisions_percent > 0.5:
+        raise ValueError(
+            f"The value {collisions_percent} "
+            f"is out of the acceptable range "
+            f"for collisions_percent (0 to 0.5)."
+        )
 
-def random_metas(amt: int, /, joined_by: str = " ") -> tuple[Meta, ...]:
-    name_prefix_part = (
-        (lambda : choice(AI_COULD_NEVER).replace(" ", joined_by))
-        if joined_by != " " else lambda : choice(AI_COULD_NEVER)
+    amt_unique = ceil(amt * (1 - collisions_percent))
+    amt_dupes  = amt - amt_unique
+
+    amt_categories = categories_amt or max(2, ceil(amt_unique * 0.5))
+
+    if amt_categories > amt_unique or (amt_dupes > 0 and amt_categories == 1):
+        raise ValueError(
+            f"The value {amt_categories} "
+            f"is out of the acceptable range "
+            f"for categories_amt. "
+            f"It must be <= the requested number of unique tags: "
+            f"ceil(a * (1 - collisions_percent)), "
+            f"and >=2 when collisions_percent > 0."
+        )
+
+    if len(name_pool) < amt_unique:
+        raise ValueError(
+            f"The provided name_pool only has {len(name_pool)} elements, "
+            f"while {amt_unique} unique tag names were requested. "
+        )
+
+    categories_set = set()
+    while len(categories_set) < amt_categories:
+        categories_set.add("".join([
+            choice(ALPHANUM).upper()
+            for _ in range(randrange(2, 3))
+        ]))
+    categories = tuple(categories_set)
+
+    # 100% unique names among categories (requires: amt_unique >= len(tag_name_pool))
+    tags = [(
+        # category
+        choice(categories),
+        # name
+        name.lower()
+    ) for name in sample(
+        name_pool, amt_unique + (amt % 2) # one extra for odd amts
+    )]
+
+    if amt_dupes == 0:
+        return Tags(tags)
+
+    if amt_categories > amt_unique:
+        raise ValueError(
+            f"The value {amt_categories} "
+            f"is out of the acceptable range "
+            f"for tag_categories_amt. "
+            f"It must be <= the requested number of unique tags: "
+            f"ceil(a * (1 - percent_collisions))"
+        )
+
+    return Tags.combine(tags, ((
+            # random existing tag name in different category
+            choice(tuple(categories_set - {t[0]})), t[1]
+        ) for t in sample(tags, amt_dupes)
+    ))
+
+def random_metas(amt: int, /, *, tags_per_meta: int = 3, nameparts_joined_by: str = " ") -> tuple[Meta, ...]:
+    get_name_prefix_part = (
+        (lambda : choice(AI_COULD_NEVER).replace(" ", nameparts_joined_by))
+        if nameparts_joined_by != " " else lambda : choice(AI_COULD_NEVER)
     )
-    tagset = tuple(
-        Tag((category, name))
-        for category, names in random_tagset().data.items()
-        for name in names
-    )
-    random_tags = lambda : set(
-        choice(tagset) for _ in range(randrange(5, 15))
-    )
+    tagset = tuple(random_tags(amt * tags_per_meta))
+    tags_disjunct = [tagset[i::amt] for i in range(amt)]
+
     return tuple(
         Meta(
             name=random_bigname(
-                prefix_part=name_prefix_part,
-                joined_by=joined_by
+                prefix_part=get_name_prefix_part,
+                joined_by=nameparts_joined_by
             ),
-            tags=random_tags()
-        ) for _ in range(amt)
+            tags=Tags(t)
+        ) for t in tags_disjunct
     )
