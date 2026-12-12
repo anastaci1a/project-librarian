@@ -2,8 +2,9 @@
 
 import re
 
-from types  import MappingProxyType
-from typing import Any, ClassVar, KeysView, Iterable, Iterator, Mapping, TypeGuard, Self, cast, override
+from collections import defaultdict
+from types       import MappingProxyType
+from typing      import Any, ClassVar, Collection, KeysView, Iterable, Iterator, Mapping, Self, TypeIs, cast, override
 
 from ..._util.data.serial import SerializableValue
 from ..._util.file        import JSONValue
@@ -13,7 +14,7 @@ from ..._util.file        import JSONValue
 
 type TagInput = str | tuple[str, str]
 
-def _is_taginput(value: Any, /) -> TypeGuard[TagInput]:
+def _is_taginput(value: Any, /) -> TypeIs[TagInput]:
     return (
         isinstance(value, str)
         or (
@@ -156,23 +157,27 @@ type TagsListInput = Iterable[TagInput | Tag]
 type TagsMapInput  = Mapping[str, Iterable[str]]
 
 type TagsInput = TagsListInput | TagsMapInput
-type TagsData  = Mapping[str, frozenset[str]]
+type TagsData  = Mapping[str, tuple[str, ...]]
 
-def _is_tagslistinput(value: Any, /) -> TypeGuard[Iterable[Any]]:
+def _is_valid_iterable(value: Any, /) -> TypeIs[Iterable[Any]]:
     return (
         isinstance(value, Iterable)
-        and not isinstance(value, (str, Mapping))
+        and not isinstance(value, (str, bytes, Mapping))
     )
 
-def _is_tagsmapinput(value: Any, /) -> TypeGuard[Mapping[Any, Any]]:
+def _is_valid_mapping(value: Any, /) -> TypeIs[Mapping[Any, Any]]:
     return (
         isinstance(value, Mapping)
+        and all(
+            isinstance(k, str)
+            for k in value
+        )
     )
 
 
 # multi-tag collection
 
-class Tags(SerializableValue[TagsInput, TagsData], Iterable[Tag]):
+class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
     # init
 
     # noinspection PyMissingConstructor
@@ -206,6 +211,16 @@ class Tags(SerializableValue[TagsInput, TagsData], Iterable[Tag]):
             for name in names
         )
 
+    @override
+    def __len__(self, /) -> int:
+        return sum(len(names) for names in self._data.values())
+
+    @override
+    def __contains__(self, item: object, /) -> bool:
+        if not isinstance(item, Tag):
+            raise NotImplementedError()
+        return item.tag in self._data.get(item.category, ())
+
     # serial
 
     @override
@@ -219,17 +234,17 @@ class Tags(SerializableValue[TagsInput, TagsData], Iterable[Tag]):
         if isinstance(unparsed, Tags):
             return unparsed._data
 
-        data: dict[str, set[str]] = {}
-        if _is_tagsmapinput(unparsed):
+        data: dict[str, tuple[str, ...]] = {}
+        if _is_valid_mapping(unparsed):
             for category, names_unparsed in unparsed.items():
-                if not isinstance(names_unparsed, Iterable):
+                if not _is_valid_iterable(names_unparsed):
                     raise TypeError(
                         f"{cls.__name__} cannot parse "
                         f"{type(names_unparsed).__name__}: {names_unparsed!r} "
-                        f"(non-Iterable), from "
+                        f"(invalid/non-Iterable), from "
                         f"{type(unparsed).__name__}: {unparsed!r}"
                     )
-                names: set[str] = set()
+                names_dict: dict[str, None] = {} # to ignore second+ tag occurrences
                 for n in names_unparsed:
                     if not isinstance(n, str):
                         raise TypeError(
@@ -238,18 +253,18 @@ class Tags(SerializableValue[TagsInput, TagsData], Iterable[Tag]):
                             f"(non-str), from "
                             f"{type(unparsed).__name__}: {unparsed!r}"
                         )
-                    names.add(n)
-                data.setdefault(category, set()).update(names)
-        elif _is_tagslistinput(unparsed):
+                    names_dict[n] = None
+                data[category] = tuple(names_dict)
+        elif _is_valid_iterable(unparsed):
+            temp_data: defaultdict[str, dict[str, None]] = defaultdict(dict) # to ignore second+ tag occurrences
             for item in unparsed:
                 tag = cls._parse_tag( # handles remaining type-checking
                     item,
                     category_fallback=category_fallback,
                     category_map=category_map
                 )
-                data.setdefault(tag.category, set()).add(
-                    tag.tag
-                )
+                temp_data[tag.category][tag.tag] = None
+            data = {category: tuple(tags) for category, tags in temp_data.items()}
         else:
             raise TypeError(
                 f"{cls.__name__} cannot parse "
@@ -257,7 +272,7 @@ class Tags(SerializableValue[TagsInput, TagsData], Iterable[Tag]):
                 f"(non-TagsInput)"
             )
 
-        return MappingProxyType({k: frozenset(v) for k, v in data.items()})
+        return MappingProxyType(data)
 
     @classmethod
     def _parse_tag(
@@ -366,9 +381,9 @@ class Tags(SerializableValue[TagsInput, TagsData], Iterable[Tag]):
 
     @override
     @classmethod
-    def _is_input_type(cls, obj: object, /) -> TypeGuard[TagsInput]:
+    def _is_input_type(cls, obj: object, /) -> TypeIs[TagsInput]:
         return (
             isinstance(obj, cls)
-            or _is_tagsmapinput(obj)
-            or _is_tagslistinput(obj)
+            or _is_valid_mapping(obj)
+            or _is_valid_iterable(obj)
         )

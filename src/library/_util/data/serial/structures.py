@@ -4,7 +4,7 @@ from abc     import ABC
 from attrs   import fields, frozen, has
 from pathlib import Path
 from types   import UnionType, get_original_bases
-from typing  import Any, ClassVar, Self, TypeGuard, Union, cast, get_args, get_origin, get_type_hints, override
+from typing  import Any, ClassVar, Self, TypeIs, Union, cast, get_args, get_origin, get_type_hints, override
 
 from ...file  import JSONFile, JSONValue, SomePath
 from ...parse import ArgParse, bind_type
@@ -99,11 +99,11 @@ class SerializableValue[Input, Data](Serializable, ABC):
     # typing util
 
     @classmethod
-    def _is_input_type(cls, obj: object, /) -> TypeGuard[Input]:
+    def _is_input_type(cls, obj: object, /) -> TypeIs[Input]:
         return ArgParse.is_type(obj, cls._InputType)
 
     @classmethod
-    def _is_data_type(cls, obj: object, /) -> TypeGuard[Data]:
+    def _is_data_type(cls, obj: object, /) -> TypeIs[Data]:
         return ArgParse.is_type(obj, cls._DataType)
 
 
