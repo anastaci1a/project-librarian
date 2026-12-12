@@ -3,7 +3,7 @@
 import re
 
 from types  import MappingProxyType
-from typing import Any, ClassVar, KeysView, Iterable, Mapping, TypeGuard, Self, cast, override
+from typing import Any, ClassVar, KeysView, Iterable, Iterator, Mapping, TypeGuard, Self, cast, override
 
 from ..._util.data.serial import SerializableValue
 from ..._util.file        import JSONValue
@@ -172,7 +172,7 @@ def _is_tagsmapinput(value: Any, /) -> TypeGuard[Mapping[Any, Any]]:
 
 # multi-tag collection
 
-class Tags(SerializableValue[TagsInput, TagsData]):
+class Tags(SerializableValue[TagsInput, TagsData], Iterable[Tag]):
     # init
 
     # noinspection PyMissingConstructor
@@ -195,6 +195,16 @@ class Tags(SerializableValue[TagsInput, TagsData]):
     @property
     def categories(self, /) -> KeysView[str]:
         return self._data.keys()
+
+    # sys
+
+    @override
+    def __iter__(self) -> Iterator[Tag]:
+        return (
+            Tag((category, name))
+            for category, names in self.data.items()
+            for name in names
+        )
 
     # serial
 
