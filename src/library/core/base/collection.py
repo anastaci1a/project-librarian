@@ -485,7 +485,7 @@ class FolderCollection(WithActiveState):
                 return f
         else:
             # for safety, may accept unchecked user input
-            raise TypeError(
+            raise TypeError( # pyright: ignore
                 f"{type(self).__name__} cannot accept "
                 f"{type(folder_or_uuid)}: {folder_or_uuid!r} for folder lookup, "
                 f"expected type {str.__name__} or {Folder.__name__}."
@@ -498,6 +498,7 @@ class FolderCollection(WithActiveState):
 
     # serial util
 
+    # noinspection PyMethodMayBeStatic
     def _meta_get_refreshed(self, meta: Meta, path: Path, /) -> Meta:
         return meta.get_refreshed(path)
 

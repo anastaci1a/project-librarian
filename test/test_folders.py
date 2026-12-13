@@ -1,6 +1,7 @@
 # dep
 
-from library._util.file import FileSystem # prot access only for testing
+# noinspection PyProtectedMember
+from library._util.file import FileSystem
 from library.core       import Library
 from library.core.data  import Folder
 

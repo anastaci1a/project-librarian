@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from library._util     import Generator, JSONFile, SomePath # prot access only for testing
+# noinspection PyProtectedMember
+from library._util     import Generator, JSONFile, SomePath
 from library.core.data import Meta, Tags
 
 from _util import random_metas, random_tags

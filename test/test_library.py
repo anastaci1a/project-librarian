@@ -1,6 +1,7 @@
 # dep
 
-from library._util.file import SomePath # prot access only for testing
+# noinspection PyProtectedMember
+from library._util.file import SomePath
 from library.core       import Library
 
 from test_folders import test_folders
