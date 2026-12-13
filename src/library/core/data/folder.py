@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing  import Callable, override
 
-from ..._util import JSONFile, FileSystem, WithActiveState, requires_active
+from ..._util import FileSystem, WithActiveState, requires_active
 
 from .meta import Meta
 
@@ -60,30 +60,20 @@ class Folder(WithActiveState):
     # meta
 
     @requires_active
-    def meta_write(self, /) -> None:
-        JSONFile.write(self.path_meta, self.meta.serialize())
-
-    @requires_active
     def _meta_reset(
-            self, get_reset: Callable[[Meta], Meta] = Meta.get_reset,
-            /, *,
+            self, /, *,
             # param(s):
-            write_new: bool = True
+            get_reset: Callable[[Meta], Meta] = Meta.get_reset
     ) -> None:
         self._meta = get_reset(self._meta)
-        if write_new:
-            self.meta_write()
 
     @requires_active
     def _meta_refresh(
-            self, get_refreshed: Callable[[Meta, Path], Meta] = Meta.get_refreshed,
-            /, *,
+            self, /, *,
             # param(s):
-            write_new: bool = True
+            get_refreshed: Callable[[Meta, Path], Meta] = Meta.get_refreshed
     ) -> None:
         self._meta = get_refreshed(self._meta, self.path_root)
-        if write_new:
-            self.meta_write()
 
     # data
 

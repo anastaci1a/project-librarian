@@ -45,23 +45,35 @@ class Meta(SerializableModel):
     # serial
 
     @override
+    def serialize(
+            self, /, *,
+            # param(s):
+            tag_to_category: Mapping[str, str] | Tags | None = None
+    ) -> dict[str, JSONValue]:
+        return self._serialize(tag_to_category=tag_to_category)
+
+    @override
     @classmethod
-    def _encode_value(cls, value: Any, /) -> JSONValue:
+    def _encode_value(
+            cls, value: Any, /, *,
+            # params:
+            tag_to_category: Mapping[str, str] | Tags | None = None,
+            **kwargs: Any
+    ) -> JSONValue:
         if isinstance(value, Tags):
-            return value.serialize_lossy()
+            return value.serialize_lossy(tag_to_category=tag_to_category)
         return super()._encode_value(value)
 
     @override
     @classmethod
     def deserialize(
-            cls,
-            serialized: JSONValue, /,
-            *,
-            ignore_unknown_fields: bool                  = True,
-            repair_with_defaults:  bool                  = False,
-            tag_category_fallback: str                   = Tag.CATEGORY_FALLBACK,
-            tag_category_map:      dict[str, str] | None = None,
-            uuid_generator:        Callable[[], str]     = Generator.uuid
+            cls, serialized: JSONValue, /, *,
+            # params:
+            ignore_unknown_fields: bool              = True,
+            repair_with_defaults:  bool              = False,
+            uuid_generator:        Callable[[], str] = Generator.uuid,
+            tag_category_fallback: str               = Tag.CATEGORY_FALLBACK,
+            tag_to_category: Mapping[str, str] | Tags | None = None
     ) -> Self:
         pre_decode = serialized
 
@@ -71,7 +83,7 @@ class Meta(SerializableModel):
                 "tags": Tags.deserialize(
                     serialized["tags"],
                     category_fallback=tag_category_fallback,
-                    category_map=tag_category_map
+                    tag_to_category=tag_to_category
                 )
             }
 

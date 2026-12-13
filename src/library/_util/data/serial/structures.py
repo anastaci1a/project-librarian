@@ -2,11 +2,10 @@
 
 from abc     import ABC
 from attrs   import fields, frozen, has
-from pathlib import Path
 from types   import UnionType, get_original_bases
-from typing  import Any, ClassVar, Self, TypeIs, Union, cast, get_args, get_origin, get_type_hints, override
+from typing  import Any, ClassVar, Self, TypeIs, Union, cast, final, get_args, get_origin, get_type_hints, override
 
-from ...file  import JSONFile, JSONValue, SomePath
+from ...file  import JSONValue
 from ...parse import ArgParse, bind_type
 
 from .base    import Serializable
@@ -32,7 +31,7 @@ class SerializableValue[Input, Data](Serializable, ABC):
     # init
 
     def __init_subclass__(
-            cls, *,
+            cls, /, *,
             baseclass: type | None = None,
             **kwargs: Any
     ) -> None:
@@ -118,6 +117,32 @@ class SerializableModel(Serializable):
 
     @override
     def serialize(self, /) -> dict[str, JSONValue]:
+        return self._serialize()
+
+    @override
+    @classmethod
+    def deserialize(cls, serialized: JSONValue, /) -> Self:
+        return cls._deserialize(serialized)
+
+    # serial util
+
+    # noinspection PyUnusedLocal
+    @classmethod
+    def _encode_value(cls, value: Any, /, **kwargs: Any) -> JSONValue: # pyright: ignore
+        return _encode(value)
+
+    # noinspection PyUnusedLocal
+    @classmethod
+    def _decode_value(
+            cls, hint: Any, value: JSONValue, path: str, /,
+            **kwargs: Any # pyright: ignore
+    ) -> Any:
+        return _decode(hint, value, path)
+
+    # final serial
+
+    @final
+    def _serialize(self, /, **kwargs: Any) -> dict[str, JSONValue]:
         if not has(type(self)):
             raise TypeError("SerializableModel subclasses must be attrs classes")
 
@@ -128,46 +153,37 @@ class SerializableModel(Serializable):
                 continue
             value = getattr(self, f.name)
             if value is not None or not self.omit_none:
-                result[f.name] = self._encode_value(value)
+                result[f.name] = type(self)._encode_value(value, **kwargs)
 
         return result
 
+    @final
     @classmethod
-    @override
-    def deserialize(cls, serialized: JSONValue, /, *, ignore_unknown_fields: bool = True) -> Self:
+    def _deserialize(
+            cls, serialized: JSONValue, /, *,
+            # params:
+            ignore_unknown_fields: bool = True,
+            **kwargs: Any) -> Self:
         # noinspection PyArgumentList
         return cls(
             **cls._decode_fields(
                 serialized,
-                ignore_unknown_fields=ignore_unknown_fields
+                ignore_unknown_fields=ignore_unknown_fields,
+                **kwargs
             )
         )
 
-    # file
-
-    @override
-    def write(self, outfile: SomePath, /, *, preserve_unknown_fields: bool = True) -> None:
-        if not preserve_unknown_fields or not Path(outfile).is_file():
-            JSONFile.write(outfile, self.serialize())
-            return
-
-        found_json = JSONFile.read(outfile)
-        JSONFile.write(outfile, found_json | self.serialize())
-
-    # serial util
-
-    @classmethod
-    def _encode_value(cls, value: Any, /) -> JSONValue:
-        return _encode(value)
-
+    @final
     @classmethod
     def _decode_fields(
-            cls, value: JSONValue,
-            /, *,
+            cls, value: JSONValue, /, *,
+            # params:
             ignore_unknown_fields: bool,
-            skip_none: bool = False
+            skip_none: bool = False,
+            **kwargs: Any
     ) -> dict[str, Any]:
-        if not has(cls) or not isinstance(value, dict):
+        cls_proxy: type[Any] = cls
+        if not has(cls_proxy) or not isinstance(value, dict):
             raise TypeError(f"Expected a JSON object for attrs model {cls.__name__}.")
         if not all(isinstance(key, str) for key in value):
             raise TypeError(f"{cls.__name__} expects string field names.")
@@ -180,7 +196,9 @@ class SerializableModel(Serializable):
         if unknown and not ignore_unknown_fields:
             raise TypeError(f"Unknown field(s) for {cls.__name__}: {sorted(unknown)}")
         return {
-            aliases[k]: _decode(hints[k], v, f"{cls.__name__}.{k}")
+            aliases[k]: cls._decode_value(
+                hints[k], v, f"{cls.__name__}.{k}", **kwargs
+            )
             for k, v in value.items() if k in aliases and not (skip_none and v is None)
         }
 

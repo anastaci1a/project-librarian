@@ -86,7 +86,7 @@ def test_folders_detach_reload_purge_delete(lib: Library, folders: set[Folder]) 
 
 # cumul
 
-def test_library_modif(lib: Library, folders_amt_default: int = 10) -> set[Folder]:
+def test_folders(lib: Library, folders_amt_default: int = 10) -> set[Folder]:
     folders = test_folders_create_load(lib, amt_default=folders_amt_default)
     folders = test_folders_detach_reload_purge_delete(lib, folders)
 

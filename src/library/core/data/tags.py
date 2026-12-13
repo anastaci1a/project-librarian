@@ -4,7 +4,7 @@ import re
 
 from collections import defaultdict
 from types       import MappingProxyType
-from typing      import Any, ClassVar, Collection, KeysView, Iterable, Iterator, Mapping, Self, TypeIs, cast, override
+from typing      import Any, ClassVar, Collection, KeysView, Iterable, Iterator, Mapping, Self, Sequence, TypeIs, cast, override
 
 from ..._util.data.serial import SerializableValue
 from ..._util.file        import JSONValue
@@ -185,12 +185,12 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             self, unparsed: TagsInput | Self, /, *,
             # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            category_map: dict[str, str] | Self | None = None
+            tag_to_category: Mapping[str, str] | Self | None = None
     ):
         parsed = self._parse(
             unparsed,
             category_fallback=category_fallback,
-            category_map=category_map
+            tag_to_category=tag_to_category
         )
 
         object.__setattr__(self, "_data", parsed)
@@ -229,7 +229,7 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             cls, unparsed: TagsInput | Self, /, *,
             # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            category_map: dict[str, str] | Self | None = None
+            tag_to_category: Mapping[str, str] | Self | None = None
     ) -> TagsData:
         if isinstance(unparsed, Tags):
             return unparsed._data
@@ -244,7 +244,7 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
                         f"(invalid/non-Iterable), from "
                         f"{type(unparsed).__name__}: {unparsed!r}"
                     )
-                names_dict: dict[str, None] = {} # to ignore second+ tag occurrences
+                names_temp: dict[str, None] = {} # to ignore second+ tag occurrences
                 for n in names_unparsed:
                     if not isinstance(n, str):
                         raise TypeError(
@@ -253,15 +253,15 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
                             f"(non-str), from "
                             f"{type(unparsed).__name__}: {unparsed!r}"
                         )
-                    names_dict[n] = None
-                data[category] = tuple(names_dict)
+                    names_temp[n] = None
+                data[category] = tuple(names_temp)
         elif _is_valid_iterable(unparsed):
             temp_data: defaultdict[str, dict[str, None]] = defaultdict(dict) # to ignore second+ tag occurrences
             for item in unparsed:
                 tag = cls._parse_tag( # handles remaining type-checking
                     item,
                     category_fallback=category_fallback,
-                    category_map=category_map
+                    tag_to_category=tag_to_category
                 )
                 temp_data[tag.category][tag.tag] = None
             data = {category: tuple(tags) for category, tags in temp_data.items()}
@@ -279,17 +279,14 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             cls, unparsed: TagInput | Tag, /, *,
             # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            category_map: dict[str, str] | Self | None = None
+            tag_to_category: Mapping[str, str] | Self | None = None
     ) -> Tag:
         if isinstance(unparsed, Tag):
             return unparsed
 
         if isinstance(unparsed, str):
-            if category_map is not None:
-                if isinstance(category_map, cls):
-                    category_map = category_map.get_categories_dict()
-                if isinstance(category_map, dict):
-                    category_fallback = category_map.get(unparsed, category_fallback)
+            tag_to_category = cls.__parse_tag_to_category(tag_to_category)
+            category_fallback = tag_to_category.get(unparsed, category_fallback)
 
         return Tag(unparsed, category_fallback=category_fallback)
 
@@ -309,16 +306,19 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             self, /, *,
             # param(s):
             do_sort: bool = False,
-            category_map_cumul: dict[str, set[str]] | None = None
+            tag_to_category: Mapping[str, str] | Self | None = None
     ) -> JSONValue:
-        category_map = category_map_cumul or self.get_categories_dict_cumul()
+        tag_to_category = self.__parse_tag_to_category(tag_to_category)
         unique_tags: list[str] = list()
         for category, tags in self.data.items():
             for tag in tags:
-                is_unique = len(category_map[tag]) == 1
+                is_accounted = (
+                    tag in tag_to_category
+                    and tag_to_category[tag] == category
+                )
                 unique_tags.append(
                     Tag((category, tag)).serialize(
-                        omit_category=is_unique
+                        omit_category=is_accounted
                     )
                 )
         if do_sort: unique_tags.sort()
@@ -327,15 +327,15 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
     @classmethod
     def deserialize(
             cls, serialized: JSONValue, /, *,
-            # param(s):
+            # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            category_map: dict[str, str] | Self | None = None
+            tag_to_category: Mapping[str, str] | Self | None = None
     ) -> Self:
         if cls._is_input_type(serialized):
             return cls(
                 serialized,
                 category_fallback=category_fallback,
-                category_map=category_map
+                tag_to_category=tag_to_category
            )
 
         raise TypeError(
@@ -347,27 +347,27 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
 
     @classmethod
     def combine(cls, /, *to_combine: TagsInput | Self) -> Self:
-        combined_temp: defaultdict[str, dict[str, None]] = defaultdict(dict)
-        combined: dict[str, tuple[str, ...]] = {}
+        combined: defaultdict[str, dict[str, None]] = defaultdict(dict)
 
         for item in to_combine:
             data = item.data if isinstance(item, Tags) else cls._parse(item)
             for category, names in data.items():
                 for name in names:
-                    combined_temp[category][name] = None
-        for category in combined_temp:
-            combined[category] = tuple(combined_temp[category])
+                    combined[category][name] = None
 
-        return cls(combined)
+        return cls({
+            category: tuple(names)
+            for category, names in combined.items()
+        })
 
-    def get_categories_dict(
+    def get_tag_to_category(
             self, /, *,
             # param(s):
-            priority_ordered_list: list[str] | None = None
-    ) -> dict[str, str]:
+            priority_ordered_list: Sequence[str] | None = None
+    ) -> Mapping[str, str]:
         priority_ordered_list = priority_ordered_list or list(self.categories)
 
-        cumul = self.get_categories_dict_cumul()
+        cumul = self.get_tag_to_categories_cumul()
         prioritized: dict[str, str] = {}
 
         for tag in cumul.keys():
@@ -379,18 +379,19 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             if tag not in prioritized:
                 prioritized[tag] = list(categs)[0]
 
-        return prioritized
+        return MappingProxyType(prioritized)
 
-    def get_categories_dict_cumul(self, /) -> dict[str, set[str]]:
-        cumul: dict[str, set[str]] = {}
+    def get_tag_to_categories_cumul(self, /) -> Mapping[str, tuple[str, ...]]:
+        cumul: defaultdict[str, dict[str, None]] = defaultdict(dict)
 
         for category in self.data.keys():
             for tag in self.data[category]:
-                if tag not in cumul.keys():
-                    cumul[tag] = set()
-                cumul[tag].add(category)
+                cumul[tag][category] = None
 
-        return cumul
+        return MappingProxyType({
+            tag: tuple(categories)
+            for tag, categories in cumul.items()
+        })
 
     # typing util
 
@@ -402,3 +403,15 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             or _is_valid_mapping(obj)
             or _is_valid_iterable(obj)
         )
+
+    # priv util
+
+    @classmethod
+    def __parse_tag_to_category(
+            cls, tag_to_category: Mapping[str, str] | Self | None, /
+    ) -> Mapping[str, str]:
+        if tag_to_category is None:
+            return MappingProxyType({})
+        if isinstance(tag_to_category, Mapping):
+            return tag_to_category
+        return tag_to_category.get_tag_to_category()

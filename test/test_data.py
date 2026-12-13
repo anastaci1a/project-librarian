@@ -2,8 +2,7 @@
 
 from pathlib import Path
 
-from library._util import JSONFile, SomePath # prot access only for testing
-
+from library._util     import Generator, JSONFile, SomePath # prot access only for testing
 from library.core.data import Meta, Tags
 
 from _util import random_metas, random_tags
@@ -16,7 +15,7 @@ META_TEMP_FILE = "./test/meta_temp.json"
 
 # tests
 
-def test_tags_full_serial_integrity(tag_amt: int = 50):
+def test_tags_full_serial_integrity(*, tag_amt: int = 50):
     user_input = input(f"press enter to test tags serialization... (type anything to skip) ")
     if user_input != "": print("skipped.\n")
 
@@ -33,7 +32,7 @@ def test_tags_full_serial_integrity(tag_amt: int = 50):
 
     print("done.\n")
 
-def test_tags_lossy_serial_integrity(tag_amt: int = 50):
+def test_tags_lossy_serial_integrity(*, tag_amt: int = 50):
     user_input = input(f"press enter to test tags lossy serialization... (type anything to skip) ")
     if user_input != "": print("skipped.\n")
 
@@ -41,17 +40,32 @@ def test_tags_lossy_serial_integrity(tag_amt: int = 50):
 
     assert len(tags) == tag_amt
 
-    tags_serialized = tags.serialize_lossy()
-    tags_deserialized = Tags.deserialize(tags_serialized, category_map=tags)
+    tags_serialized = tags.serialize_lossy(tag_to_category=tags)
+    tags_deserialized = Tags.deserialize(tags_serialized, tag_to_category=tags)
 
     assert len(tags_deserialized) == tag_amt
     assert len(tags_deserialized.categories) == len(tags.categories)
     assert tags == tags_deserialized
 
+    category_fallback = Generator.uuid()
+    tags_deserialized_doctored = Tags.deserialize(
+        tags_serialized,
+        category_fallback=category_fallback
+    )
+
+    dupes = {
+        name for name, categories in tags.get_tag_to_categories_cumul().items()
+        if len(categories) > 1
+    }
+
+    assert len(dupes) > 0
+    for dupe in dupes:
+        assert dupe in tags_deserialized_doctored.data[category_fallback]
+
     print("done.\n")
 
-def test_tags_combine_integrity(tag_amt: int = 50):
-    user_input = input(f"press enter to test combining tags... (type anything to skip) ")
+def test_tags_combine_integrity(*, tag_amt: int = 50):
+    user_input = input(f"press enter to test tags lossy serialization... (type anything to skip) ")
     if user_input != "": print("skipped.\n")
 
     tags = random_tags(tag_amt)
@@ -70,7 +84,33 @@ def test_tags_combine_integrity(tag_amt: int = 50):
 
     print("done.\n")
 
-def test_meta_read_write_integrity(outfile: SomePath, /) -> None:
+def test_meta_serial_integrity(*, tag_amt: int = 50) -> None:
+    user_input = input(f"press enter to test meta serialization... (type anything to skip) ")
+    if user_input != "": print("skipped.\n")
+
+    category_fallback = Generator.uuid()
+
+    (meta,) = random_metas(1, tags_per_meta=tag_amt)
+    meta_serialized = meta.serialize(
+        tag_to_category=meta.tags
+    )
+    meta_deserialized = Meta.deserialize(
+        meta_serialized,
+        tag_category_fallback=category_fallback
+    )
+
+    dupes = {
+        name for name, categories in meta.tags.get_tag_to_categories_cumul().items()
+        if len(categories) > 1
+    }
+
+    assert len(dupes) > 0
+    for dupe in dupes:
+        assert dupe in meta_deserialized.tags.data[category_fallback]
+
+    print("done.\n")
+
+def test_meta_read_write_integrity(outfile: SomePath, /, *, tag_amt: int = 50) -> None:
     user_input = input(f"press enter to test metadata reads/writes... (type anything to skip) ")
     if user_input != "": print("skipped.\n")
 
@@ -84,34 +124,48 @@ def test_meta_read_write_integrity(outfile: SomePath, /) -> None:
 
     assert outfile_path.is_file()
 
-    (meta,) = random_metas(1)
-    meta.write(outfile_path, preserve_unknown_fields=True)
+    (meta,) = random_metas(1, tags_per_meta=tag_amt)
+    JSONFile.write(
+        outfile_path,
+        meta.serialize(tag_to_category=meta.tags),
+        if_exists_preserve_unknown_fields=True
+    )
 
     assert outfile_path.is_file()
 
     outfile_json = JSONFile.read(outfile_path)
-    meta_from_file = Meta.read(outfile_path)
+    meta_from_file = Meta.deserialize(
+        outfile_json,
+        tag_to_category=meta.tags
+    )
     outfile_path.unlink()
 
     assert not outfile_path.is_file()
     assert meta == meta_from_file
     assert isinstance(outfile_json, dict)
-    for k, v in unknown_fields:
+    for k, v in unknown_fields.items():
         assert k in outfile_json
         assert outfile_json[k] == v
 
-    meta.write(outfile_path, preserve_unknown_fields=False)
+    JSONFile.write(
+        outfile_path,
+        meta.serialize(tag_to_category=meta.tags),
+        if_exists_preserve_unknown_fields=False
+    )
 
     assert outfile_path.is_file()
 
     outfile_json = JSONFile.read(outfile_path)
-    meta_from_file = Meta.read(outfile_path)
+    meta_from_file = Meta.deserialize(
+        JSONFile.read(outfile_path),
+        tag_to_category=meta.tags
+    )
     outfile_path.unlink()
 
     assert not outfile_path.is_file()
     assert meta == meta_from_file
     assert isinstance(outfile_json, dict)
-    for k, v in unknown_fields:
+    for k in unknown_fields:
         assert k not in outfile_json
 
     print("done.\n")
@@ -119,9 +173,13 @@ def test_meta_read_write_integrity(outfile: SomePath, /) -> None:
 
 # main
 
-if __name__ == "__main__":
-    print()
+def test_data():
     test_tags_full_serial_integrity()
     test_tags_lossy_serial_integrity()
     test_tags_combine_integrity()
+    test_meta_serial_integrity()
     test_meta_read_write_integrity(META_TEMP_FILE)
+
+if __name__ == "__main__":
+    print()
+    test_data()

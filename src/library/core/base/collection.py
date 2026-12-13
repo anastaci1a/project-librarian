@@ -72,8 +72,8 @@ class FolderCollection(WithActiveState):
         return self._config.tags_all
 
     @cached_property
-    def _tag_category_map(self, /) -> dict[str, str]:
-        return self._config.tags_all.get_categories_dict()
+    def _tag_to_category(self, /) -> Mapping[str, str]:
+        return self._config.tags_all.get_tag_to_category()
 
     @cached_property
     def folders(self, /) -> Mapping[str, Folder]:
@@ -96,7 +96,8 @@ class FolderCollection(WithActiveState):
     def meta_refresh(self, /) -> None:
         for f in self._folders.values():
             # noinspection PyProtectedMember
-            f._meta_refresh(self._META_GET_REFRESHED)
+            f._meta_refresh(get_refreshed=self._META_GET_REFRESHED)
+            self._write_meta(f.meta, f.path_meta)
         self._recache(write_cache_json=False) # tags are not in */cache.json
 
     @requires_active
@@ -146,7 +147,7 @@ class FolderCollection(WithActiveState):
 
             skip_if_missing=skip_if_missing,
             create_if_missing=False, # don't try to recreate removed/renamed/etc dirs
-            _recache=True
+            _recache=False
         )
 
         self._recache(write_cache_json=False)
@@ -177,7 +178,7 @@ class FolderCollection(WithActiveState):
             _recache: bool = True
     ) -> None:
         self.folders_purge(
-            *tuple(self._folders),
+            *self._folders.keys(),
             ignore_file_not_found=ignore_file_not_found,
             _recache=_recache
         )
@@ -195,8 +196,7 @@ class FolderCollection(WithActiveState):
 
     @requires_active
     def folders_purge(
-            self, /,
-            *folders_or_uuids: Folder | str,
+            self, /, *folders_or_uuids: Folder | str,
             # params:
             ignore_not_in_collection: bool = True,
             ignore_file_not_found:    bool = True,
@@ -216,8 +216,7 @@ class FolderCollection(WithActiveState):
 
     @requires_active
     def folders_detach(
-            self, /,
-            *folders_or_uuids: Folder | str,
+            self, /, *folders_or_uuids: Folder | str,
             # param(s):
             ignore_not_in_collection: bool = True,
             # sys:
@@ -248,7 +247,7 @@ class FolderCollection(WithActiveState):
             # sys:
             _recache: bool = True
     ) -> set[Folder]:
-        succeeded: list[Folder] = []
+        succeeded: set[Folder] = set()
         try:
             for name in set(folder_names):
                 folder = self._folder_load(
@@ -258,13 +257,14 @@ class FolderCollection(WithActiveState):
                     create_if_missing=create_if_missing,
                     fill_missing_fields=fill_missing_fields,
                     ignore_unknown_fields=ignore_unknown_fields,
-                    _recache=False # recache once at end
+                    _add_internal=False, # at the end, add all folders
+                    _recache=False       # and recache only once
                 )
                 if folder is not None:
-                    succeeded.append(folder)
+                    succeeded.add(folder)
         finally:
-            if _recache: self._recache()
-        return set(succeeded)
+            self._folders_add_internal(*succeeded, _recache=_recache)
+        return succeeded
 
     @requires_active
     def folders_create(
@@ -277,7 +277,7 @@ class FolderCollection(WithActiveState):
             # sys:
             _recache: bool = True
     ) -> set[Folder]:
-        succeeded: list[Folder] = []
+        succeeded: set[Folder] = set()
         try:
             for meta in metas:
                 folder = self._folder_create(
@@ -286,13 +286,14 @@ class FolderCollection(WithActiveState):
                     rename_collisions=rename_collisions,
                     allow_overwrite=allow_overwrite,
                     refresh_meta=refresh_meta,
-                    _recache=False
+                    _add_internal=False, # at the end, add all folders
+                    _recache=False       # and recache only once
                 )
                 if folder is not None:
-                    succeeded.append(folder)
+                    succeeded.add(folder)
         finally:
-            if _recache: self._recache()
-        return set(succeeded)
+            self._folders_add_internal(*succeeded, _recache=_recache)
+        return succeeded
 
     # system folder ops
 
@@ -340,7 +341,8 @@ class FolderCollection(WithActiveState):
             ignore_unknown_fields: bool,
             fill_missing_fields:   bool,
             # sys:
-            _recache: bool = True
+            _add_internal: bool = True,
+            _recache:      bool = True
     ) -> Folder | None:
         # init config
         path_folder = self._paths.folder_root(folder_name)
@@ -355,7 +357,7 @@ class FolderCollection(WithActiveState):
                     ignore_unknown_fields=ignore_unknown_fields,
                     repair_with_defaults=fill_missing_fields,
                     tag_category_fallback=self._config.tags_category_default,
-                    tag_category_map=self._tag_category_map
+                    tag_to_category=self._tag_to_category
                 )
             except TypeError:
                 if skip_if_incompatible:
@@ -373,7 +375,7 @@ class FolderCollection(WithActiveState):
 
             # overwrite meta if changed internally
             if meta_changed:
-                meta.write(path_meta)
+                self._write_meta(meta, path_meta)
 
             # init loaded folder
             folder = Folder(meta, path_folder, path_meta)
@@ -400,10 +402,13 @@ class FolderCollection(WithActiveState):
                 _recache=_recache,
             )
 
-        # add folder to internal list
-        self._folders_add_internal(
-            folder, _recache=_recache
-        )
+        if _add_internal:
+            self._folders_add_internal(
+                folder, _recache=False
+            )
+        if _recache:
+            self._recache()
+
         return folder
 
     def _folder_create(
@@ -414,7 +419,8 @@ class FolderCollection(WithActiveState):
             allow_overwrite:   bool,
             refresh_meta:      bool,
             # sys:
-            _recache: bool = True
+            _add_internal: bool = True,
+            _recache:      bool = True
     ) -> Folder | None:
         # init config
         meta_not_provided = meta is None
@@ -458,12 +464,16 @@ class FolderCollection(WithActiveState):
 
         if refresh_meta or meta_not_provided:
             # noinspection PyProtectedMember
-            folder._meta_refresh(self._META_GET_REFRESHED, write_new=False)
-        folder.meta_write()
+            folder._meta_refresh(get_refreshed=self._META_GET_REFRESHED)
+        self._write_meta(folder.meta, folder.path_meta)
 
-        self._folders_add_internal(
-            folder, _recache=_recache
-        )
+        if _add_internal:
+            self._folders_add_internal(
+                folder, _recache=False
+            )
+        if _recache:
+            self._recache()
+
         return folder
 
     def _folder_get(self, folder_or_uuid: Folder | str, /) -> Folder:
@@ -486,23 +496,32 @@ class FolderCollection(WithActiveState):
             f"is not present in this collection."
         )
 
-    # meta
+    # serial util
 
-    def _meta_get_refreshed(self, meta: Meta, path: Path) -> Meta:
+    def _meta_get_refreshed(self, meta: Meta, path: Path, /) -> Meta:
         return meta.get_refreshed(path)
 
-    # sys util
+    def _write_meta(self, meta: Meta, path: Path, /) -> None:
+        JSONFile.write(
+            path, meta.serialize(
+                tag_to_category=self._tag_to_category
+            )
+        )
 
     def _write_config(self, /) -> None:
-        self._config.write(
-            self._paths.config_json
+        JSONFile.write(
+            self._paths.config_json,
+            self._config.serialize()
         )
 
     def _write_cache(self, /) -> None:
         path_strs = [str(p) for p in self.folder_relpaths]
         JSONFile.write(
-            self._paths.cached_json, path_strs
+            self._paths.cached_json,
+            path_strs
         )
+
+    # mgmt util
 
     def _rebuild_tags(
             self, /, *,
@@ -517,7 +536,10 @@ class FolderCollection(WithActiveState):
             ]
         )
         if write_config_json:
-            self._config.write(self._paths.config_json)
+            JSONFile.write(
+                self._paths.config_json,
+                self._config.serialize()
+            )
 
     def _recache(
             self, /, *,

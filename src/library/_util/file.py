@@ -164,11 +164,26 @@ class JSONFile:
 
     @staticmethod
     def write(
-            outfile:            SomePath,
-            json_serializable:  Any,
+            outfile: SomePath, json_serializable: Any, /, *,
+            # params:
+            create_parent_dirs:                bool = True,
+            if_exists_preserve_unknown_fields: bool = False
+    ) -> str:
+        wr = lambda data : JSONFile._write(
+            outfile, data, create_parent_dirs=create_parent_dirs
+        )
+        if not if_exists_preserve_unknown_fields or not Path(outfile).is_file():
+            return wr(json_serializable)
+        return wr(JSONFile.read(outfile) | json_serializable)
+
+
+    @staticmethod
+    def _write(
+            outfile: SomePath, json_serializable: Any, /, *,
+            # params:
             create_parent_dirs: bool = True,
             indent:             int  = 2,
-            sort_keys:          bool = False
+            sort_keys:          bool = False,
     ) -> str:
         path = Path(outfile)
         if create_parent_dirs:

@@ -3,14 +3,12 @@
 from abc    import ABC, abstractmethod
 from typing import Self
 
-from ...file import JSONFile, JSONValue, SomePath
+from ...file import JSONValue
 
 
 # base
 
 class Serializable(ABC):
-    # serial
-
     @abstractmethod
     def serialize(self, /) -> JSONValue:
         """Serialize to `JSONValue`"""
@@ -21,12 +19,3 @@ class Serializable(ABC):
     def deserialize(cls, serialized: JSONValue, /) -> Self:
         """Parse and initialize from `JSONValue`"""
         raise NotImplementedError
-
-    # file
-
-    def write(self, outfile: SomePath, /) -> None:
-        JSONFile.write(outfile, self.serialize())
-
-    @classmethod
-    def read(cls, infile: SomePath, /) -> Self:
-        return cls.deserialize(JSONFile.read(infile))

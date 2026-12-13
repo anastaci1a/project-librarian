@@ -100,7 +100,7 @@ def random_metas(amt: int, /, *, tags_per_meta: int = 3, nameparts_joined_by: st
         (lambda : choice(AI_COULD_NEVER).replace(" ", nameparts_joined_by))
         if nameparts_joined_by != " " else lambda : choice(AI_COULD_NEVER)
     )
-    tagset = tuple(random_tags(amt * tags_per_meta))
+    tagset = tuple(random_tags(amt * tags_per_meta, collisions_percent=0.4))
     tags_disjunct = [tagset[i::amt] for i in range(amt)]
 
     return tuple(

@@ -3,7 +3,7 @@
 from library._util.file import SomePath # prot access only for testing
 from library.core       import Library
 
-from test_folders import test_library_modif
+from test_folders import test_folders
 
 
 # const
@@ -54,9 +54,12 @@ def test_library_purge(lib: Library) -> None:
 
 # main
 
-if __name__ == "__main__":
-    print()
+def test_library():
     lib = test_library_init(LIBRARY_ROOT)
     test_library_rescan(lib)
-    test_library_modif(lib)
+    test_folders(lib)
     test_library_purge(lib)
+
+if __name__ == "__main__":
+    print()
+    test_library()
