@@ -53,6 +53,12 @@ class CollectionPaths[T: CollectionSchema = CollectionSchema]:
     # prop/util
 
     @property
+    def config_dir(self, /) -> Path:
+        return FileSystem.get_child_path(
+            self.root, self.schema.config_dir
+        )
+
+    @property
     def config_json(self, /) -> Path:
         return FileSystem.get_child_path(
             self.root, self.schema.config_dir, self.schema.config_file

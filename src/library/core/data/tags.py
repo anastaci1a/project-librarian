@@ -299,8 +299,11 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             # param(s):
             do_sort: bool = False
     ) -> JSONValue:
-        sort_method = (lambda v : sorted(v)) if do_sort else (lambda v : v)
-        return cast(JSONValue, {k: sort_method(v) for k, v in self.data.items()})
+        serialize_set = (lambda v : sorted(v)) if do_sort else (lambda v : list(v))
+        return cast(JSONValue, {
+            k: serialize_set(v)
+            for k, v in self.data.items()
+        })
 
     def serialize_lossy(
             self, /, *,

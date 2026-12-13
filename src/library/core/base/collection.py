@@ -158,14 +158,14 @@ class FolderCollection(WithActiveState):
     def purge_entire(
             self, /, *,
             # param(s):
-            ignore_file_not_found: bool = True,
+            ignore_file_not_found: bool = True
     ) -> None:
         self.folders_purge_all(
             ignore_file_not_found=ignore_file_not_found,
             _recache=False
         )
-        FileSystem.remove_data_file(self._paths.root, self._paths.cached_json, ignore_not_found=ignore_file_not_found)
         FileSystem.remove_data_file(self._paths.root, self._paths.config_json, ignore_not_found=ignore_file_not_found)
+        FileSystem.remove_data_file(self._paths.root, self._paths.cached_json, ignore_not_found=ignore_file_not_found)
         self._deactivate()
 
     @requires_active
@@ -203,16 +203,16 @@ class FolderCollection(WithActiveState):
             # sys:
             _recache: bool = True
     ) -> None:
-        try:
-            for folders_or_uuid in folders_or_uuids:
+        for folders_or_uuid in folders_or_uuids:
+            try:
                 f = self._folder_get(folders_or_uuid)
                 f.data_delete(ignore_not_found=ignore_file_not_found)
                 self._folders.pop(f.uuid)
-        except KeyError:
-            if not ignore_not_in_collection:
-                raise
-        finally:
-            if _recache: self._recache()
+            except KeyError:
+                if _recache: self._recache()
+                if not ignore_not_in_collection:
+                    raise
+        if _recache: self._recache()
 
     @requires_active
     def folders_detach(
@@ -223,16 +223,16 @@ class FolderCollection(WithActiveState):
             # sys:
             _recache: bool = True
     ) -> None:
-        try:
-            for folders_or_uuid in folders_or_uuids:
+        for folders_or_uuid in folders_or_uuids:
+            try:
                 f = self._folder_get(folders_or_uuid)
                 f._deactivate()
                 self._folders.pop(f.uuid)
-        except KeyError:
-            if not ignore_not_in_collection:
-                raise
-        finally:
-            if _recache: self._recache()
+            except KeyError:
+                if _recache: self._recache()
+                if not ignore_not_in_collection:
+                    raise
+        if _recache: self._recache()
 
     # folder ops
 
