@@ -347,12 +347,16 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
 
     @classmethod
     def combine(cls, /, *to_combine: TagsInput | Self) -> Self:
-        combined: dict[str, set[str]] = {}
+        combined_temp: defaultdict[str, dict[str, None]] = defaultdict(dict)
+        combined: dict[str, tuple[str, ...]] = {}
 
         for item in to_combine:
             data = item.data if isinstance(item, Tags) else cls._parse(item)
-            for k, v in data.items():
-                combined.setdefault(k, set()).update(v)
+            for category, names in data.items():
+                for name in names:
+                    combined_temp[category][name] = None
+        for category in combined_temp:
+            combined[category] = tuple(combined_temp[category])
 
         return cls(combined)
 
