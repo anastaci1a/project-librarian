@@ -50,11 +50,11 @@ def test_tags_lossy_serial_integrity(tag_amt: int = 50):
 
     print("done.\n")
 
-def test_tags_combine_integrity():
+def test_tags_combine_integrity(tag_amt: int = 50):
     user_input = input(f"press enter to test combining tags... (type anything to skip) ")
     if user_input != "": print("skipped.\n")
 
-    tags = random_tags()
+    tags = random_tags(tag_amt)
     tags_disjunct = tuple(
         Tags((c, n) for n in tags.data[c])
         for c in tags.categories
@@ -120,6 +120,7 @@ def test_meta_read_write_integrity(outfile: SomePath, /) -> None:
 # main
 
 if __name__ == "__main__":
+    print()
     test_tags_full_serial_integrity()
     test_tags_lossy_serial_integrity()
     test_tags_combine_integrity()
