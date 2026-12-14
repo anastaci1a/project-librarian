@@ -84,19 +84,19 @@ class Meta(SerializableModel):
 
     # templates impl
 
-    # noinspection PyUnusedLocal
     @override
     @classmethod
     def _encode_value(
             cls, value: Any, /, *,
             # params:
             tag_to_category: Mapping[str, str] | Tags | None = None,
-            **kwargs: Any # pyright: ignore
+            **kwargs: Any
     ) -> JSONValue:
         if isinstance(value, Tags):
             return value.serialize_lossy(tag_to_category=tag_to_category)
         return super()._encode_value(value, **kwargs)
 
+    @override
     @classmethod
     def _decode_value(
             cls, hint: Any, value: JSONValue, path: str, /, *,
