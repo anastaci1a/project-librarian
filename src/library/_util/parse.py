@@ -5,7 +5,7 @@ from datetime        import datetime
 from os              import PathLike
 from pathlib         import Path
 from types           import UnionType
-from typing          import Any, TypeAliasType, TypeGuard, TypeVar, Union, get_args, get_origin
+from typing          import Any, TypeAliasType, TypeIs, TypeVar, Union, get_args, get_origin
 
 # noinspection PyProtectedMember, PyUnresolvedReferences
 from typing_extensions import TypeForm
@@ -40,7 +40,7 @@ class ArgParse:
     # verif
 
     @staticmethod
-    def is_type[T](obj: object, stored_type: TypeForm[T], /) -> TypeGuard[T]:
+    def is_type[T](obj: object, stored_type: TypeForm[T], /) -> TypeIs[T]:
         return _matches_type(obj, stored_type, set())
 
 

@@ -296,9 +296,9 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             # param(s):
             do_sort: bool = False
     ) -> JSONValue:
-        serialize_set = (lambda v : sorted(v)) if do_sort else (lambda v : list(v))
+        serialize_method = (lambda v : sorted(v)) if do_sort else (lambda v : list(v))
         return cast(JSONValue, {
-            k: serialize_set(v)
+            k: serialize_method(v)
             for k, v in self.data.items()
         })
 

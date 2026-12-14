@@ -42,7 +42,7 @@ class Meta(SerializableModel):
     description: str              | None = None
     path_icon:   SerializablePath | None = field(default=None, converter=_optional_path)
 
-    # serial
+    # serial impl
 
     @override
     def serialize(
@@ -51,18 +51,6 @@ class Meta(SerializableModel):
             tag_to_category: Mapping[str, str] | Tags | None = None
     ) -> dict[str, JSONValue]:
         return self._serialize(tag_to_category=tag_to_category)
-
-    @override
-    @classmethod
-    def _encode_value(
-            cls, value: Any, /, *,
-            # params:
-            tag_to_category: Mapping[str, str] | Tags | None = None,
-            **kwargs: Any
-    ) -> JSONValue:
-        if isinstance(value, Tags):
-            return value.serialize_lossy(tag_to_category=tag_to_category)
-        return super()._encode_value(value)
 
     @override
     @classmethod
@@ -75,23 +63,12 @@ class Meta(SerializableModel):
             tag_category_fallback: str               = Tag.CATEGORY_FALLBACK,
             tag_to_category: Mapping[str, str] | Tags | None = None
     ) -> Self:
-        pre_decode = serialized
-
-        # parse tags with param options
-        if isinstance(serialized, Mapping) and "tags" in serialized:
-            pre_decode = serialized | {
-                "tags": Tags.deserialize(
-                    serialized["tags"],
-                    category_fallback=tag_category_fallback,
-                    tag_to_category=tag_to_category
-                )
-            }
-
-        # decode remaining fields
         values = cls._decode_fields(
-            pre_decode, # pyright: ignore [reportArgumentType]
+            serialized,
             ignore_unknown_fields=ignore_unknown_fields,
-            skip_none=repair_with_defaults
+            skip_none=repair_with_defaults,
+            tag_category_fallback=tag_category_fallback,
+            tag_to_category=tag_to_category
         )
 
         # ext options
@@ -101,9 +78,43 @@ class Meta(SerializableModel):
         else:
             missing = {"uuid", "name", "tags", "date_created", "date_modified"} - values.keys()
             if missing:
-                raise TypeError(f"Missing required metadata fields: {sorted(missing)}")
+                raise TypeError(f"Missing required metadata fields: {missing}")
 
         return cls(**values)
+
+    # templates impl
+
+    # noinspection PyUnusedLocal
+    @override
+    @classmethod
+    def _encode_value(
+            cls, value: Any, /, *,
+            # params:
+            tag_to_category: Mapping[str, str] | Tags | None = None,
+            **kwargs: Any # pyright: ignore
+    ) -> JSONValue:
+        if isinstance(value, Tags):
+            return value.serialize_lossy(tag_to_category=tag_to_category)
+        return super()._encode_value(value, **kwargs)
+
+    @classmethod
+    def _decode_value(
+            cls, hint: Any, value: JSONValue, path: str, /, *,
+            # params:
+            tag_category_fallback: str = Tag.CATEGORY_FALLBACK,
+            tag_to_category: Mapping[str, str] | Tags | None = None,
+            **kwargs: Any
+    ) -> Any:
+        if isinstance(hint, type) and issubclass(hint, Tags):
+            try:
+                return hint.deserialize(
+                    value,
+                    category_fallback=tag_category_fallback,
+                    tag_to_category=tag_to_category
+                )
+            except (TypeError, ValueError) as error:
+                raise TypeError(f"{path}: {error}") from error
+        return super()._decode_value(hint, value, path, **kwargs)
 
     # meta util
 

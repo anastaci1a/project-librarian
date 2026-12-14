@@ -91,7 +91,7 @@ def test_meta_serial_integrity(*, tag_amt: int = 50) -> None:
 
     category_fallback = Generator.uuid()
 
-    (meta,) = random_metas(1, tags_per_meta=tag_amt)
+    (meta,) = random_metas(1, tag_amt=tag_amt)
     meta_serialized = meta.serialize(
         tag_to_category=meta.tags
     )
@@ -125,7 +125,7 @@ def test_meta_read_write_integrity(outfile: SomePath, /, *, tag_amt: int = 50) -
 
     assert outfile_path.is_file()
 
-    (meta,) = random_metas(1, tags_per_meta=tag_amt)
+    (meta,) = random_metas(1, tag_amt=tag_amt)
     JSONFile.write(
         outfile_path,
         meta.serialize(tag_to_category=meta.tags),

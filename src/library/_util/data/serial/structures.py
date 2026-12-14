@@ -113,7 +113,7 @@ class SerializableModel(Serializable):
 
     omit_none: ClassVar[bool] = False
 
-    # serial
+    # impl
 
     @override
     def serialize(self, /) -> dict[str, JSONValue]:
@@ -124,11 +124,14 @@ class SerializableModel(Serializable):
     def deserialize(cls, serialized: JSONValue, /) -> Self:
         return cls._deserialize(serialized)
 
-    # serial util
+    # templates
 
     # noinspection PyUnusedLocal
     @classmethod
-    def _encode_value(cls, value: Any, /, **kwargs: Any) -> JSONValue: # pyright: ignore
+    def _encode_value(
+            cls, value: Any, /,
+            **kwargs: Any # pyright: ignore
+    ) -> JSONValue:
         return _encode(value)
 
     # noinspection PyUnusedLocal
@@ -139,7 +142,7 @@ class SerializableModel(Serializable):
     ) -> Any:
         return _decode(hint, value, path)
 
-    # final serial
+    # invariants
 
     @final
     def _serialize(self, /, **kwargs: Any) -> dict[str, JSONValue]:
@@ -163,7 +166,8 @@ class SerializableModel(Serializable):
             cls, serialized: JSONValue, /, *,
             # params:
             ignore_unknown_fields: bool = True,
-            **kwargs: Any) -> Self:
+            **kwargs: Any
+    ) -> Self:
         # noinspection PyArgumentList
         return cls(
             **cls._decode_fields(

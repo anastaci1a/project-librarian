@@ -41,6 +41,15 @@ def random_tags(
     amt_unique = ceil(amt * (1 - collisions_percent))
     amt_dupes  = amt - amt_unique
 
+    name_pool_set = set(name_pool)
+    name_pool = tuple(name_pool_set)
+    while amt_unique > len(name_pool_set):
+        name_pool_set.add(
+            random_bigname(prefix_part=lambda : choice(name_pool))
+        )
+        if amt_unique == len(name_pool_set):
+            name_pool = tuple(name_pool)
+
     amt_categories = categories_amt or max(2, ceil(amt_unique * 0.5))
 
     if amt_categories > amt_unique or (amt_dupes > 0 and amt_categories == 1):
@@ -95,12 +104,12 @@ def random_tags(
         ) for t in sample(tags, amt_dupes)
     ))
 
-def random_metas(amt: int, /, *, tags_per_meta: int = 3, nameparts_joined_by: str = " ") -> tuple[Meta, ...]:
+def random_metas(amt: int, /, *, tag_amt: int = 50, nameparts_joined_by: str = " ") -> tuple[Meta, ...]:
     get_name_prefix_part = (
         (lambda : choice(AI_COULD_NEVER).replace(" ", nameparts_joined_by))
         if nameparts_joined_by != " " else lambda : choice(AI_COULD_NEVER)
     )
-    tagset = tuple(random_tags(amt * tags_per_meta, collisions_percent=0.4))
+    tagset = tuple(random_tags(tag_amt, collisions_percent=0.5))
     tags_disjunct = [tagset[i::amt] for i in range(amt)]
 
     return tuple(
