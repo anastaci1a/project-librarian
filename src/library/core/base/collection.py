@@ -484,7 +484,7 @@ class FolderCollection(WithActiveState):
             if f is not None:
                 return f
         else:
-            # for safety, may accept unchecked user input
+            # included for safety; accepts unchecked user input
             raise TypeError( # pyright: ignore
                 f"{type(self).__name__} cannot accept "
                 f"{type(folder_or_uuid)}: {folder_or_uuid!r} for folder lookup, "
@@ -493,7 +493,7 @@ class FolderCollection(WithActiveState):
         raise KeyError(
             f"{type(self).__name__} cannot accept "
             f"the provided {type(folder_or_uuid)}: {folder_or_uuid!r} for folder lookup, "
-            f"is not present in this collection."
+            f"it is not present in this collection."
         )
 
     # serial util
