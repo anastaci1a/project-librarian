@@ -49,8 +49,9 @@ class FileSystem:
     @classmethod
     def make_valid_subdir_name(
             cls,
-            root:             SomePath,
-            proposed_name:    str,
+            root:          SomePath,
+            proposed_name: str,
+            /, *,
             numbering_scheme: str = "%s (%d)"
     ):
         test_name, i = proposed_name, 2

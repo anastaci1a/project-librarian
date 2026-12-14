@@ -433,7 +433,10 @@ class FolderCollection(WithActiveState):
                 return None
             if rename_collisions:
                 # e.g. "Untitled (3)"
-                name_valid = FileSystem.make_valid_subdir_name(self._paths.root, meta.name)
+                name_valid = FileSystem.make_valid_subdir_name(
+                    self._paths.root, meta.name,
+                    numbering_scheme=self._config.collision_resolution_template
+                )
                 meta = evolve(meta, name=name_valid)
                 path_folder = self._paths.folder_root(meta.name)
             elif not allow_overwrite:

@@ -26,8 +26,9 @@ class CollectionSchema(SerializableModel):
 
 @define(kw_only=True)
 class CollectionConfig(Config):
-    tags_all:              Tags = Tags(())
-    tags_category_default: str  = "_"
+    tags_all:                       Tags = Tags(())
+    tags_category_default:          str  = "_"
+    collision_resolution_template:  str  = "%s (%d)"
 
 
 # paths
