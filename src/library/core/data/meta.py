@@ -2,14 +2,13 @@
 
 from attrs   import Factory, evolve, field, frozen
 from pathlib import Path
-from typing  import Any, Callable, ClassVar, Mapping, Self, override
+from typing  import Callable, ClassVar, Mapping, Self, override
 
 from ..._util             import FileSystem, Generator
 from ..._util.data        import SerializableDateTime, SerializablePath
-from ..._util.data.serial import SerializableModel
 from ..._util.file        import JSONValue, SomePath
 
-from .tags import Tag, Tags
+from .tags import SerializableModelWithSimpleTags, SimpleTags, Tag, Tags
 
 
 # meta util
@@ -21,14 +20,14 @@ def _optional_path(value: SomePath | SerializablePath | None, /) -> Serializable
 # meta
 
 @frozen(kw_only=True)
-class Meta(SerializableModel):
+class Meta(SerializableModelWithSimpleTags):
     omit_none: ClassVar[bool] = True
 
     # props
 
-    uuid: str  = field(factory=Generator.uuid)
-    name: str  = "Untitled"
-    tags: Tags = field(default=Tags([]), converter=Tags)
+    uuid: str        = field(factory=Generator.uuid)
+    name: str        = "Untitled"
+    tags: SimpleTags = field(default=SimpleTags([]), converter=SimpleTags)
 
     date_created: SerializableDateTime = field(
         factory=SerializableDateTime.now,
@@ -81,40 +80,6 @@ class Meta(SerializableModel):
                 raise TypeError(f"Missing required metadata fields: {missing}")
 
         return cls(**values)
-
-    # templates impl
-
-    @override
-    @classmethod
-    def _encode_value(
-            cls, value: Any, /, *,
-            # params:
-            tag_to_category: Mapping[str, str] | Tags | None = None,
-            **kwargs: Any
-    ) -> JSONValue:
-        if isinstance(value, Tags):
-            return value.serialize_lossy(tag_to_category=tag_to_category)
-        return super()._encode_value(value, **kwargs)
-
-    @override
-    @classmethod
-    def _decode_value(
-            cls, hint: Any, value: JSONValue, path: str, /, *,
-            # params:
-            tag_category_fallback: str = Tag.CATEGORY_FALLBACK,
-            tag_to_category: Mapping[str, str] | Tags | None = None,
-            **kwargs: Any
-    ) -> Any:
-        if isinstance(hint, type) and issubclass(hint, Tags):
-            try:
-                return hint.deserialize(
-                    value,
-                    category_fallback=tag_category_fallback,
-                    tag_to_category=tag_to_category
-                )
-            except (TypeError, ValueError) as error:
-                raise TypeError(f"{path}: {error}") from error
-        return super()._decode_value(hint, value, path, **kwargs)
 
     # meta util
 

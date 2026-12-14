@@ -1,20 +1,24 @@
 # dep
 
+from __future__ import annotations
+
 import re
 
+from attrs       import frozen, field
 from collections import defaultdict
+from enum        import Enum
 from types       import MappingProxyType
-from typing      import Any, ClassVar, Collection, KeysView, Iterable, Iterator, Mapping, Self, Sequence, TypeIs, cast, override
+from typing      import Any, ClassVar, Collection, Iterable, Iterator, KeysView, Mapping, Self, Sequence, TypeIs, cast, override, final
 
-from ..._util.data.serial import SerializableValue
+from ..._util.data.serial import SerializableModel, SerializableValue
 from ..._util.file        import JSONValue
 
 
 # tag input typing
 
-type TagInput = str | tuple[str, str]
+type Tag_Input = str | tuple[str, str]
 
-def _is_taginput(value: Any, /) -> TypeIs[TagInput]:
+def _is_taginput(value: Any, /) -> TypeIs[Tag_Input]:
     return (
         isinstance(value, str)
         or (
@@ -38,7 +42,7 @@ class Tag(SerializableValue[str | tuple[str, str], tuple[str, str]]):
 
     # noinspection PyMissingConstructor
     def __init__(
-            self, unparsed: TagInput | Self, /, *,
+            self, unparsed: Tag_Input | Self, /, *,
             # param(s):
             category_fallback: str = CATEGORY_FALLBACK
     ) -> None:
@@ -80,7 +84,7 @@ class Tag(SerializableValue[str | tuple[str, str], tuple[str, str]]):
     @override
     @classmethod
     def _parse(
-            cls, unparsed: TagInput, /, *,
+            cls, unparsed: Tag_Input, /, *,
             # param(s):
             category_fallback: str = CATEGORY_FALLBACK
     ) -> tuple[str, str]:
@@ -153,39 +157,47 @@ class Tag(SerializableValue[str | tuple[str, str], tuple[str, str]]):
 
 # tags input/data typing
 
-type TagsListInput = Iterable[TagInput | Tag]
-type TagsMapInput  = Mapping[str, Iterable[str]]
+type Tags_ListInput = Iterable[Tag_Input | Tag]
+type Tags_MapInput  = Mapping[str, Iterable[str]]
 
-type TagsInput = TagsListInput | TagsMapInput
-type TagsData  = Mapping[str, tuple[str, ...]]
+type Tags_Input = Tags_ListInput | Tags_MapInput
+type Tags_Data  = Mapping[str, tuple[str, ...]]
 
-def _is_valid_iterable(value: Any, /) -> TypeIs[Iterable[Any]]:
+type _Tags_ListInput_Shallow = Iterable[Any]
+type _Tags_MapInput_Shallow  = Mapping[str, _Tags_ListInput_Shallow]
+type _Tags_Input_Shallow      = _Tags_ListInput_Shallow | _Tags_MapInput_Shallow
+
+def _is_tags_listinput_shallow(value: Any, /) -> TypeIs[_Tags_ListInput_Shallow]:
     return (
         isinstance(value, Iterable)
         and not isinstance(value, (str, bytes, Mapping))
     )
 
-def _is_valid_mapping(value: Any, /) -> TypeIs[Mapping[Any, Any]]:
+def _is_tags_mapinput_shallow(value: Any, /) -> TypeIs[_Tags_MapInput_Shallow]:
     return (
         isinstance(value, Mapping)
         and all(
             isinstance(k, str)
-            for k in value
+            and _is_tags_listinput_shallow(v)
+            for k, v in value.items()
         )
     )
+
+def _is_tagsinput_shallow(value: Any, /) -> TypeIs[_Tags_Input_Shallow]:
+    return _is_tags_listinput_shallow(value) or _is_tags_mapinput_shallow(value)
 
 
 # multi-tag collection
 
-class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
+class Tags(SerializableValue[Tags_Input, Tags_Data], Collection[Tag]):
     # init
 
     # noinspection PyMissingConstructor
     def __init__(
-            self, unparsed: TagsInput | Self, /, *,
+            self, unparsed: Tags_Input | Tags, /, *,
             # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            tag_to_category: Mapping[str, str] | Self | None = None
+            tag_to_category: Mapping[str, str] | Tags | None = None
     ):
         parsed = self._parse(
             unparsed,
@@ -226,18 +238,18 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
     @override
     @classmethod
     def _parse(
-            cls, unparsed: TagsInput | Self, /, *,
+            cls, unparsed: Tags_Input | Tags, /, *,
             # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            tag_to_category: Mapping[str, str] | Self | None = None
-    ) -> TagsData:
+            tag_to_category: Mapping[str, str] | Tags | None = None
+    ) -> Tags_Data:
         if isinstance(unparsed, Tags):
             return unparsed._data
 
         data: dict[str, tuple[str, ...]] = {}
-        if _is_valid_mapping(unparsed):
+        if _is_tags_mapinput_shallow(unparsed):
             for category, names_unparsed in unparsed.items():
-                if not _is_valid_iterable(names_unparsed):
+                if not _is_tags_listinput_shallow(names_unparsed):
                     raise TypeError(
                         f"{cls.__name__} cannot parse "
                         f"{type(names_unparsed).__name__}: {names_unparsed!r} "
@@ -255,7 +267,7 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
                         )
                     names_temp[n] = None
                 data[category] = tuple(names_temp)
-        elif _is_valid_iterable(unparsed):
+        elif _is_tags_listinput_shallow(unparsed):
             temp_data: defaultdict[str, dict[str, None]] = defaultdict(dict) # to ignore second+ tag occurrences
             for item in unparsed:
                 tag = cls._parse_tag( # handles remaining type-checking
@@ -276,16 +288,16 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
 
     @classmethod
     def _parse_tag(
-            cls, unparsed: TagInput | Tag, /, *,
+            cls, unparsed: Tag_Input | Tag, /, *,
             # params:
             category_fallback: str = Tag.CATEGORY_FALLBACK,
-            tag_to_category: Mapping[str, str] | Self | None = None
+            tag_to_category: Mapping[str, str] | Tags | None = None
     ) -> Tag:
         if isinstance(unparsed, Tag):
             return unparsed
 
         if isinstance(unparsed, str):
-            tag_to_category = cls.__parse_tag_to_category(tag_to_category)
+            tag_to_category = cls._parse_tag_to_category(tag_to_category)
             category_fallback = tag_to_category.get(unparsed, category_fallback)
 
         return Tag(unparsed, category_fallback=category_fallback)
@@ -301,28 +313,6 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
             k: serialize_method(v)
             for k, v in self.data.items()
         })
-
-    def serialize_lossy(
-            self, /, *,
-            # param(s):
-            do_sort: bool = False,
-            tag_to_category: Mapping[str, str] | Self | None = None
-    ) -> JSONValue:
-        tag_to_category = self.__parse_tag_to_category(tag_to_category)
-        unique_tags: list[str] = list()
-        for category, tags in self.data.items():
-            for tag in tags:
-                is_accounted = (
-                    tag in tag_to_category
-                    and tag_to_category[tag] == category
-                )
-                unique_tags.append(
-                    Tag((category, tag)).serialize(
-                        omit_category=is_accounted
-                    )
-                )
-        if do_sort: unique_tags.sort()
-        return unique_tags # pyright: ignore [reportReturnType]
 
     @classmethod
     def deserialize(
@@ -346,7 +336,7 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
     # util
 
     @classmethod
-    def combine(cls, /, *to_combine: TagsInput | Self) -> Self:
+    def combine(cls, /, *to_combine: Tags_Input | Tags) -> Self:
         combined: defaultdict[str, dict[str, None]] = defaultdict(dict)
 
         for item in to_combine:
@@ -397,21 +387,167 @@ class Tags(SerializableValue[TagsInput, TagsData], Collection[Tag]):
 
     @override
     @classmethod
-    def _is_input_type(cls, obj: object, /) -> TypeIs[TagsInput]:
+    def _is_input_type(cls, obj: object, /) -> TypeIs[Tags_Input]:
         return (
-            isinstance(obj, cls)
-            or _is_valid_mapping(obj)
-            or _is_valid_iterable(obj)
+                isinstance(obj, cls)
+                or _is_tags_mapinput_shallow(obj)
+                or _is_tags_listinput_shallow(obj)
         )
 
     # priv util
 
+    @final
     @classmethod
-    def __parse_tag_to_category(
-            cls, tag_to_category: Mapping[str, str] | Self | None, /
+    def _parse_tag_to_category(
+            cls, tag_to_category: Mapping[str, str] | Tags | None, /
     ) -> Mapping[str, str]:
         if tag_to_category is None:
             return MappingProxyType({})
         if isinstance(tag_to_category, Mapping):
             return tag_to_category
         return tag_to_category.get_tag_to_category()
+
+
+# simple tags (lossy, reconstructed by tag_to_category map)
+
+class SimpleTags(Tags):
+    # serial impl
+
+    @override
+    def serialize(
+            self, /, *,
+            # param(s):
+            do_sort: bool = False,
+            tag_to_category: Mapping[str, str] | Tags | None = None
+    ) -> JSONValue:
+        tag_to_category = self._parse_tag_to_category(tag_to_category)
+        unique_tags: list[str] = list()
+        for category, tags in self.data.items():
+            for tag in tags:
+                is_accounted = (
+                        tag in tag_to_category
+                        and tag_to_category[tag] == category
+                )
+                unique_tags.append(
+                    Tag((category, tag)).serialize(
+                        omit_category=is_accounted
+                    )
+                )
+        if do_sort: unique_tags.sort()
+        return unique_tags # pyright: ignore [reportReturnType]
+
+
+# (when a SerializableModel needs to use SimpleTags)
+
+class SerializableModelWithSimpleTags(SerializableModel):
+    # templates impl
+
+    @override
+    @classmethod
+    def _encode_value(
+            cls, value: Any, /, *,
+            # params:
+            tag_to_category: Mapping[str, str] | Tags | None = None,
+            **kwargs: Any
+    ) -> JSONValue:
+        if isinstance(value, SimpleTags):
+            return value.serialize(tag_to_category=tag_to_category)
+        return super()._encode_value(value, **kwargs)
+
+    @override
+    @classmethod
+    def _decode_value(
+            cls, hint: Any, value: JSONValue, path: str, /, *,
+            # params:
+            tag_category_fallback: str = Tag.CATEGORY_FALLBACK,
+            tag_to_category: Mapping[str, str] | Tags | None = None,
+            **kwargs: Any
+    ) -> Any:
+        if isinstance(hint, type) and issubclass(hint, Tags):
+            try:
+                return hint.deserialize(
+                    value,
+                    category_fallback=tag_category_fallback,
+                    tag_to_category=tag_to_category
+                )
+            except (TypeError, ValueError) as error:
+                raise TypeError(f"{path}: {error}") from error
+        return super()._decode_value(hint, value, path, **kwargs)
+
+
+# tag map typing
+
+type TagMap_MapInput = Mapping[str, Tags_Input]
+type TagMap_MapData  = Mapping[str, SimpleTags]
+
+type _TagMap_MapInput_Shallow = Mapping[str, _Tags_Input_Shallow]
+
+def _is_tagmap_mapinput_shallow(value: Any, /) -> TypeIs[_TagMap_MapInput_Shallow]:
+    return (
+            isinstance(value, Mapping)
+            and all(
+        isinstance(k, str)
+        and _is_tagsinput_shallow(v)
+        for k, v in value.items()
+    )
+    )
+
+def _tagmap_map_converter(
+        value: TagMap_MapInput, /, *,
+        category_fallback: str = Tag.CATEGORY_FALLBACK,
+        tag_to_category: Tags | dict[str, str] | None = None
+) -> TagMap_MapData:
+    # included for safety; accepts unchecked user input
+    if not _is_tagmap_mapinput_shallow(value):
+        raise TypeError(
+            f"_tagmap_map_converter cannot accept "
+            f"the provided {type(value)}: {value!r} for {TagMap.__name__} __init__, "
+            f"expected type {TagMap_MapInput.__name__}."
+        )
+
+    return MappingProxyType({
+        k: SimpleTags(
+            tags,
+            category_fallback=category_fallback,
+            tag_to_category=tag_to_category
+        ) for k, tags in value.items()
+    })
+
+
+# tag map
+
+@frozen(kw_only=True)
+class TagMap[TagMapType: Enum](SerializableModelWithSimpleTags):
+    omit_none: ClassVar[bool] = False
+
+    # attrs
+
+    type: TagMapType
+    map:  TagMap_MapData = field(converter=_tagmap_map_converter)
+
+    # serial impl
+
+    @override
+    def serialize(
+            self, /, *,
+            # param(s):
+            tag_to_category: Mapping[str, str] | Tags | None = None
+    ) -> dict[str, JSONValue]:
+        return self._serialize(tag_to_category=tag_to_category)
+
+    @override
+    @classmethod
+    def deserialize(
+            cls, serialized: JSONValue, /, *,
+            # params:
+            ignore_unknown_fields: bool = True,
+            tag_category_fallback: str  = Tag.CATEGORY_FALLBACK,
+            tag_to_category: Mapping[str, str] | Tags | None = None
+    ) -> Self:
+        return cls._deserialize(
+            serialized,
+            ignore_unknown_fields=ignore_unknown_fields,
+            skip_none=False,
+            tag_category_fallback=tag_category_fallback,
+            tag_to_category=tag_to_category
+        )

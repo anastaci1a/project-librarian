@@ -9,7 +9,7 @@ from test_folders import test_folders
 
 # const
 
-LIBRARY_ROOT = "./test/example-library-root"
+LIBRARY_ROOT = "./test/example-library-root-temp" # "./test/example-library/root"
 
 
 # tests

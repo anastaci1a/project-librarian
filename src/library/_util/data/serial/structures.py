@@ -1,9 +1,12 @@
 # dep
 
-from abc     import ABC
-from attrs   import fields, frozen, has
-from types   import UnionType, get_original_bases
-from typing  import Any, ClassVar, Self, TypeIs, Union, cast, final, get_args, get_origin, get_type_hints, override
+from abc             import ABC
+from collections.abc import Mapping
+from attrs           import fields, frozen, has
+from enum            import Enum
+from types           import UnionType, get_original_bases
+from typing          import Any, ClassVar, Iterable, Self, TypeAliasType, TypeIs, Union, TYPE_CHECKING, \
+                            cast, final, get_args, get_origin, get_type_hints, override
 
 from ...file  import JSONValue
 from ...parse import ArgParse, bind_type
@@ -113,6 +116,23 @@ class SerializableModel(Serializable):
 
     omit_none: ClassVar[bool] = False
 
+    # subclass generics
+
+    if not TYPE_CHECKING:
+        @classmethod
+        def __class_getitem__(cls, params: Any) -> Any:
+            type_args = params if isinstance(params, tuple) else (params,)
+
+            class _BoundModel:
+                def __call__(self, *args: Any, **kwargs: Any) -> Any:
+                    return cls(*args, **kwargs)
+
+                @staticmethod
+                def deserialize(serialized: JSONValue, /) -> Any:
+                    return cls._deserialize(serialized, _type_args=type_args)
+
+            return _BoundModel()
+
     # impl
 
     @override
@@ -166,6 +186,7 @@ class SerializableModel(Serializable):
             cls, serialized: JSONValue, /, *,
             # params:
             ignore_unknown_fields: bool = True,
+            _type_args: tuple[Any, ...] = (),
             **kwargs: Any
     ) -> Self:
         # noinspection PyArgumentList
@@ -173,6 +194,7 @@ class SerializableModel(Serializable):
             **cls._decode_fields(
                 serialized,
                 ignore_unknown_fields=ignore_unknown_fields,
+                _type_args=_type_args,
                 **kwargs
             )
         )
@@ -184,6 +206,7 @@ class SerializableModel(Serializable):
             # params:
             ignore_unknown_fields: bool,
             skip_none: bool = False,
+            _type_args: tuple[Any, ...] = (),
             **kwargs: Any
     ) -> dict[str, Any]:
         cls_proxy: type[Any] = cls
@@ -192,18 +215,27 @@ class SerializableModel(Serializable):
         if not all(isinstance(key, str) for key in value):
             raise TypeError(f"{cls.__name__} expects string field names.")
 
-        hints = get_type_hints(cls)
         # noinspection PyDataclass, PyTypeChecker
         aliases = {f.name: f.alias for f in fields(cls) if f.init}
         unknown = value.keys() - aliases.keys()
 
+        hints = get_type_hints(cls)
+        type_map = dict(zip(cls.__type_params__, _type_args))
+        for base in getattr(cls, "__orig_bases__", ()):
+            origin_cls = get_origin(base)
+            if isinstance(origin_cls, type):
+                type_map.update(zip(origin_cls.__type_params__, get_args(base)))
+
         if unknown and not ignore_unknown_fields:
             raise TypeError(f"Unknown field(s) for {cls.__name__}: {sorted(unknown)}")
+
         return {
             aliases[k]: cls._decode_value(
-                hints[k], v, f"{cls.__name__}.{k}", **kwargs
+                type_map.get(hints[k], hints[k]), v, f"{cls.__name__}.{k}",
+                **kwargs
             )
-            for k, v in value.items() if k in aliases and not (skip_none and v is None)
+            for k, v in value.items()
+            if k in aliases and not (skip_none and v is None)
         }
 
 
@@ -212,27 +244,59 @@ class SerializableModel(Serializable):
 def _encode(value: Any, /) -> JSONValue:
     if isinstance(value, Serializable):
         return value.serialize()
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, Enum):
+        return _encode(value.value)
+    if isinstance(value, Iterable) and not isinstance(value, (str, bytes, Mapping)):
         return [_encode(item) for item in value]
-    if isinstance(value, dict) and all(isinstance(key, str) for key in value):
-        return {key: _encode(item) for key, item in value.items()}
+    if isinstance(value, Mapping):
+        map_encoded = {}
+        for key, item in value.items():
+            key_encoded = _encode(key)
+            if not isinstance(key_encoded, str):
+                raise TypeError(
+                    f"Cannot encode map {value!r} as JSON, "
+                    f"non-str key {key_encoded!r} found (post-encode)."
+                )
+            if key_encoded in map_encoded:
+                raise ValueError(
+                    f"Cannot encode map {value!r} as JSON, "
+                    f"duplicate key {key_encoded!r} found (post-encode)."
+                )
+            map_encoded[key_encoded] = _encode(item)
+        return map_encoded
     if isinstance(value, (str, int, float, type(None))):
         return value
-    raise TypeError(f"Cannot encode {value!r} as JSON")
+    raise TypeError(f"Cannot encode {value!r} as JSON.")
 
 def _decode(hint: Any, value: JSONValue, path: str, /) -> Any:
     origin, args = get_origin(hint), get_args(hint)
+
+    # JSONValue handling
     if hint is JSONValue and ArgParse.is_type(value, JSONValue):
         return value
     if origin in (Union, UnionType) and len(args) == 2 and type(None) in args:
         inner = next(arg for arg in args if arg is not type(None))
         return None if value is None else _decode(inner, value, path)
-    if isinstance(hint, type) and issubclass(hint, Serializable):
+
+    # unpack aliases
+    if isinstance(hint, TypeAliasType):
+        return _decode(hint.__value__, value, path)
+
+    # special cases
+    if isinstance(hint, type):
         try:
-            return hint.deserialize(value)
+            if issubclass(hint, Serializable):
+                return hint.deserialize(value)
+            if issubclass(hint, Enum):
+                member = hint(value)
+                if type(member.value) is not type(value):
+                    raise ValueError(f"{path}: expected {type(member.value).__name__}, got {type(value).__name__}")
+                return member
         except (TypeError, ValueError) as error:
             raise TypeError(f"{path}: {error}") from error
-    if origin is dict and len(args) == 2 and args[0] is str and isinstance(value, dict):
+
+    # structures
+    if origin in (dict, Mapping) and len(args) == 2 and args[0] is str and isinstance(value, Mapping):
         if all(isinstance(key, str) for key in value):
             return {k: _decode(args[1], v, f"{path}[{k!r}]") for k, v in value.items()}
     if isinstance(value, list):
@@ -241,8 +305,13 @@ def _decode(hint: Any, value: JSONValue, path: str, /) -> Any:
         if origin is tuple:
             if len(args) == 2 and args[1] is Ellipsis:
                 return tuple(_decode(args[0], v, f"{path}[{i}]") for i, v in enumerate(value))
+            if args == ((),) and len(value) == 0:
+                return ()
             if len(value) == len(args):
                 return tuple(_decode(t, value[i], f"{path}[{i}]") for i, t in enumerate(args))
+
+    # primitives
     if hint in (str, int, float, bool, type(None)) and type(value) is hint:
         return value
-    raise TypeError(f"{path}: expected {hint}, got {value!r}")
+
+    raise TypeError(f"{path}: expected {hint}, got {type(value).__name__}: {value!r}")

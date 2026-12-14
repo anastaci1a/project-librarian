@@ -1,11 +1,11 @@
 # dep
 
 from .base       import Serializable
-from .structures import SerializableValue, SerializableModel
+from .structures import SerializableModel, SerializableValue
 
 
 # export
 
 __all__ = [
-    "Serializable", "SerializableValue", "SerializableModel"
+    "Serializable", "SerializableModel", "SerializableValue"
 ]

@@ -1,12 +1,13 @@
 # dep
 
+from enum    import Enum
 from pathlib import Path
 
 # noinspection PyProtectedMember
 from library._util     import Generator, JSONFile, SomePath
-from library.core.data import Meta, Tags
+from library.core.data import Meta, SimpleTags, TagMap, Tags
 
-from _util import random_metas, random_tags
+from _util import random_metas, random_tagmap, random_tags
 
 
 # const
@@ -16,7 +17,7 @@ META_TEMP_FILE = "./test/meta_temp.json"
 
 # tests
 
-def test_tags_full_serial_integrity(*, tag_amt: int = 50):
+def test_tags_serial_integrity(*, tag_amt: int = 50):
     user_input = input(f"press enter to test tags serialization... (type anything to skip) ")
     if user_input != "": print("skipped.\n")
 
@@ -30,38 +31,6 @@ def test_tags_full_serial_integrity(*, tag_amt: int = 50):
     assert len(tags_deserialized) == tag_amt
     assert len(tags_deserialized.categories) == len(tags.categories)
     assert tags == tags_deserialized
-
-    print("done.\n")
-
-def test_tags_lossy_serial_integrity(*, tag_amt: int = 50):
-    user_input = input(f"press enter to test tags lossy serialization... (type anything to skip) ")
-    if user_input != "": print("skipped.\n")
-
-    tags = random_tags(tag_amt)
-
-    assert len(tags) == tag_amt
-
-    tags_serialized = tags.serialize_lossy(tag_to_category=tags)
-    tags_deserialized = Tags.deserialize(tags_serialized, tag_to_category=tags)
-
-    assert len(tags_deserialized) == tag_amt
-    assert len(tags_deserialized.categories) == len(tags.categories)
-    assert tags == tags_deserialized
-
-    category_fallback = Generator.uuid()
-    tags_deserialized_doctored = Tags.deserialize(
-        tags_serialized,
-        category_fallback=category_fallback
-    )
-
-    dupes = {
-        name for name, categories in tags.get_tag_to_categories_cumul().items()
-        if len(categories) > 1
-    }
-
-    assert len(dupes) > 0
-    for dupe in dupes:
-        assert dupe in tags_deserialized_doctored.data[category_fallback]
 
     print("done.\n")
 
@@ -82,6 +51,53 @@ def test_tags_combine_integrity(*, tag_amt: int = 50):
     )
 
     assert tags == tags_reconstr
+
+    print("done.\n")
+
+def test_simpletags_serial_integrity(*, tag_amt: int = 50):
+    user_input = input(f"press enter to test simpletags [lossy] serialization... (type anything to skip) ")
+    if user_input != "": print("skipped.\n")
+
+    tags = SimpleTags(random_tags(tag_amt))
+
+    assert len(tags) == tag_amt
+
+    tags_serialized = tags.serialize(tag_to_category=tags)
+    tags_deserialized = SimpleTags.deserialize(tags_serialized, tag_to_category=tags)
+
+    assert len(tags_deserialized) == tag_amt
+    assert len(tags_deserialized.categories) == len(tags.categories)
+    assert tags == tags_deserialized
+
+    category_fallback = Generator.uuid()
+    tags_deserialized_doctored = SimpleTags.deserialize(
+        tags_serialized,
+        category_fallback=category_fallback
+    )
+
+    dupes = {
+        name for name, categories in tags.get_tag_to_categories_cumul().items()
+        if len(categories) > 1
+    }
+
+    assert len(dupes) > 0
+    for dupe in dupes:
+        assert dupe in tags_deserialized_doctored.data[category_fallback]
+
+    print("done.\n")
+
+def test_tagmap_serial_integrity(*, keys_amt: int = 10, tag_amt: int = 50):
+    user_input = input(f"press enter to test tagmap serialization... (type anything to skip) ")
+    if user_input != "": print("skipped.\n")
+
+    class ExampleMapType(Enum):
+        EXAMPLE = 0
+
+    tagmap = random_tagmap(ExampleMapType.EXAMPLE, keys_amt, tag_amt)
+    tagmap_serialized = tagmap.serialize()
+    tagmap_deserialized = TagMap[ExampleMapType].deserialize(tagmap_serialized)
+
+    assert tagmap == tagmap_deserialized
 
     print("done.\n")
 
@@ -175,9 +191,10 @@ def test_meta_read_write_integrity(outfile: SomePath, /, *, tag_amt: int = 50) -
 # main
 
 def test_data():
-    test_tags_full_serial_integrity()
-    test_tags_lossy_serial_integrity()
+    test_tags_serial_integrity()
     test_tags_combine_integrity()
+    test_simpletags_serial_integrity()
+    test_tagmap_serial_integrity()
     test_meta_serial_integrity()
     test_meta_read_write_integrity(META_TEMP_FILE)
 

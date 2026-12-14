@@ -1,11 +1,13 @@
 # dep
 
+from pathlib import Path
+
 from .._util import SomePath
 
-from .base import FolderCollection
-from .data import Folder
-
+from .base   import FolderCollection
 from .config import LibraryConfig, LibraryPaths, LibrarySchema
+from .data   import Folder, Meta
+
 
 
 # library
@@ -44,3 +46,18 @@ class Library(FolderCollection):
 
         if load_cache:
             self.load_cache()
+
+    # serial util
+
+    # noinspection PyMethodMayBeStatic
+    def _meta_get_refreshed(self, meta: Meta, path: Path, /) -> Meta:
+        return super()._meta_get_refreshed(meta, path)
+
+
+
+
+
+
+
+
+
