@@ -243,7 +243,8 @@ class FolderCollection(WithActiveState):
             fill_missing_fields:   bool = False,
             ignore_unknown_fields: bool = True,
             # sys:
-            _recache: bool = True
+            _add_internal: bool = True,
+            _recache:      bool = True
     ) -> set[Folder]:
         succeeded: set[Folder] = set()
         try:
@@ -261,7 +262,8 @@ class FolderCollection(WithActiveState):
                 if folder is not None:
                     succeeded.add(folder)
         finally:
-            self._folders_add_internal(*succeeded, _recache=_recache)
+            if _add_internal:
+                self._folders_add_internal(*succeeded, _recache=_recache)
         return succeeded
 
     @requires_active
@@ -273,7 +275,8 @@ class FolderCollection(WithActiveState):
             allow_overwrite:   bool = True,  # does nothing when rename_collisions is also True
             refresh_meta:      bool = False,
             # sys:
-            _recache: bool = True
+            _add_internal: bool = True,
+            _recache:      bool = True
     ) -> set[Folder]:
         succeeded: set[Folder] = set()
         try:
@@ -290,7 +293,8 @@ class FolderCollection(WithActiveState):
                 if folder is not None:
                     succeeded.add(folder)
         finally:
-            self._folders_add_internal(*succeeded, _recache=_recache)
+            if _add_internal:
+                self._folders_add_internal(*succeeded, _recache=_recache)
         return succeeded
 
     # system folder ops
@@ -397,6 +401,7 @@ class FolderCollection(WithActiveState):
                 allow_overwrite=True,
                 refresh_meta=True,
 
+                _add_internal=False,
                 _recache=_recache,
             )
 
