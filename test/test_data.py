@@ -4,7 +4,7 @@ from enum    import Enum
 from pathlib import Path
 
 # noinspection PyProtectedMember
-from library._util     import Generator, JSONFile, SomePath
+from library._util     import Ansi, Generator, JSONFile, SomePath
 from library.core.data import Meta, SimpleTags, TagMap, Tags
 
 from _util import random_metas, random_tagmap, random_tags
@@ -59,11 +59,12 @@ def test_simpletags_serial_integrity(*, tag_amt: int = 50):
     if user_input != "": print("skipped.\n")
 
     tags = SimpleTags(random_tags(tag_amt))
+    tag_to_category = tags.get_tag_to_category()
 
     assert len(tags) == tag_amt
 
-    tags_serialized = tags.serialize(tag_to_category=tags)
-    tags_deserialized = SimpleTags.deserialize(tags_serialized, tag_to_category=tags)
+    tags_serialized = tags.serialize(tag_to_category=tag_to_category)
+    tags_deserialized = SimpleTags.deserialize(tags_serialized, tag_to_category=tag_to_category)
 
     assert len(tags_deserialized) == tag_amt
     assert len(tags_deserialized.categories) == len(tags.categories)
@@ -75,18 +76,26 @@ def test_simpletags_serial_integrity(*, tag_amt: int = 50):
         category_fallback=category_fallback
     )
 
+    tag_to_categories_cumul = tags.get_tag_to_categories_cumul()
     dupes = {
-        name for name, categories in tags.get_tag_to_categories_cumul().items()
+        name for name, categories in tag_to_categories_cumul.items()
         if len(categories) > 1
     }
 
     assert len(dupes) > 0
-    for dupe in dupes:
-        assert dupe in tags_deserialized_doctored.data[category_fallback]
+    assert all(
+        dupe in tags_deserialized_doctored.data[category_fallback]
+        and all(
+            dupe in tags_deserialized_doctored.data[category]
+            for category in tag_to_categories_cumul[dupe]
+            if category != tag_to_category[dupe]
+        )
+        for dupe in dupes
+    )
 
     print("done.\n")
 
-def test_tagmap_serial_integrity(*, keys_amt: int = 10, tag_amt: int = 50):
+def test_tagmap_serial_integrity(*, keys_amt: int = 5, tag_amt: int = 50):
     user_input = input(f"press enter to test tagmap serialization... (type anything to skip) ")
     if user_input != "": print("skipped.\n")
 
@@ -94,12 +103,55 @@ def test_tagmap_serial_integrity(*, keys_amt: int = 10, tag_amt: int = 50):
         EXAMPLE = 0
 
     tagmap = random_tagmap(ExampleMapType.EXAMPLE, keys_amt, tag_amt)
-    tagmap_serialized = tagmap.serialize()
-    tagmap_deserialized = TagMap[ExampleMapType].deserialize(tagmap_serialized)
+    tag_to_category = tagmap.get_tag_to_category()
+
+    tagmap_serialized = tagmap.serialize(tag_to_category=tag_to_category)
+    tagmap_deserialized = TagMap[ExampleMapType].deserialize(
+        tagmap_serialized, tag_to_category=tag_to_category
+    )
 
     assert tagmap == tagmap_deserialized
 
+    category_fallback = Generator.uuid()
+    tagmap_deserialized_doctored = TagMap[ExampleMapType].deserialize(
+        tagmap_serialized, tag_category_fallback=category_fallback
+    )
+
+    assert tagmap != tagmap_deserialized_doctored
+
+    dupes_were_tested = False
+    for tags, tags_deserialized_doctored in zip(tagmap.map.values(), tagmap_deserialized_doctored.map.values()):
+        tag_to_categories_cumul_local = tags.get_tag_to_categories_cumul()
+
+        dupes = {
+            name for name, categories in tag_to_categories_cumul_local.items()
+            if len(categories) > 1
+        }
+
+        if len(dupes) > 0:
+            assert category_fallback in tags_deserialized_doctored.data
+            assert all(
+                # dupe was missing category: and reverted to category_fallback
+                dupe in tags_deserialized_doctored.data[category_fallback]
+                # all identically-named tags in different categories remained categorized
+                and all(
+                    dupe in tags_deserialized_doctored.data[category]
+                    for category in tag_to_categories_cumul_local[dupe]
+                    if category != tag_to_category[dupe]
+                )
+                for dupe in dupes
+            )
+            dupes_were_tested = True
+
     print("done.\n")
+
+    if not dupes_were_tested:
+        print(
+            f"{Ansi.F_ITALIC}{Ansi.F_BOLD}"
+            f"(WARNING: duplicates were not tested. "
+            f"please rerun with a different random seed to try again.)"
+            f"{Ansi.F_RESET}\n"
+        )
 
 def test_meta_serial_integrity(*, tag_amt: int = 50) -> None:
     user_input = input(f"press enter to test meta serialization... (type anything to skip) ")

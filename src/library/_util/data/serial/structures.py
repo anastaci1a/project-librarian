@@ -5,8 +5,8 @@ from collections.abc import Mapping
 from attrs           import fields, frozen, has
 from enum            import Enum
 from types           import UnionType, get_original_bases
-from typing          import Any, ClassVar, Iterable, Self, TypeAliasType, TypeIs, Union, TYPE_CHECKING, \
-                            cast, final, get_args, get_origin, get_type_hints, override
+from typing          import Any, Callable, ClassVar, Iterable, Self, TypeAliasType, TypeIs, Union, \
+                            TYPE_CHECKING, cast, final, get_args, get_origin, get_type_hints, override
 
 from ...file  import JSONValue
 from ...parse import ArgParse, bind_type
@@ -128,8 +128,10 @@ class SerializableModel(Serializable):
                     return cls(*args, **kwargs)
 
                 @staticmethod
-                def deserialize(serialized: JSONValue, /) -> Any:
-                    return cls._deserialize(serialized, _type_args=type_args)
+                def deserialize(serialized: JSONValue, /, **kwargs: Any) -> Any:
+                    return cls.deserialize(
+                        serialized, _type_args=type_args, **kwargs
+                    )
 
             return _BoundModel()
 
@@ -141,26 +143,38 @@ class SerializableModel(Serializable):
 
     @override
     @classmethod
-    def deserialize(cls, serialized: JSONValue, /) -> Self:
-        return cls._deserialize(serialized)
+    def deserialize(
+            cls, serialized: JSONValue, /, *,
+            # sys:
+            _type_args: tuple[Any, ...] = ()
+    ) -> Self:
+        return cls._deserialize(
+            serialized, _type_args=_type_args
+        )
 
     # templates
 
-    # noinspection PyUnusedLocal
     @classmethod
     def _encode_value(
             cls, value: Any, /,
-            **kwargs: Any # pyright: ignore
+            # subclass params:
+            **kwargs: Any
     ) -> JSONValue:
-        return _encode(value)
+        callback = lambda v : cls._encode_value(v, **kwargs)
+        return _encode(
+            value, callback=callback
+        )
 
-    # noinspection PyUnusedLocal
     @classmethod
     def _decode_value(
             cls, hint: Any, value: JSONValue, path: str, /,
-            **kwargs: Any # pyright: ignore
+            # subclass params:
+            **kwargs: Any
     ) -> Any:
-        return _decode(hint, value, path)
+        callback = lambda h, v, p : cls._decode_value(h, v, p, **kwargs)
+        return _decode(
+            hint, value, path, callback=callback
+        )
 
     # invariants
 
@@ -186,7 +200,9 @@ class SerializableModel(Serializable):
             cls, serialized: JSONValue, /, *,
             # params:
             ignore_unknown_fields: bool = True,
+            # sys:
             _type_args: tuple[Any, ...] = (),
+            # subclass params:
             **kwargs: Any
     ) -> Self:
         # noinspection PyArgumentList
@@ -206,7 +222,9 @@ class SerializableModel(Serializable):
             # params:
             ignore_unknown_fields: bool,
             skip_none: bool = False,
+            # sys:
             _type_args: tuple[Any, ...] = (),
+            # subclass params:
             **kwargs: Any
     ) -> dict[str, Any]:
         cls_proxy: type[Any] = cls
@@ -241,17 +259,21 @@ class SerializableModel(Serializable):
 
 # model utils
 
-def _encode(value: Any, /) -> JSONValue:
+def _encode(
+        value: Any, /, *,
+        callback: Callable[[Any], JSONValue] | None = None
+) -> JSONValue:
+    if callback is None: callback = _encode
     if isinstance(value, Serializable):
         return value.serialize()
     if isinstance(value, Enum):
-        return _encode(value.value)
+        return callback(value.value)
     if isinstance(value, Iterable) and not isinstance(value, (str, bytes, Mapping)):
-        return [_encode(item) for item in value]
+        return [callback(item) for item in value]
     if isinstance(value, Mapping):
         map_encoded = {}
         for key, item in value.items():
-            key_encoded = _encode(key)
+            key_encoded = callback(key)
             if not isinstance(key_encoded, str):
                 raise TypeError(
                     f"Cannot encode map {value!r} as JSON, "
@@ -262,13 +284,20 @@ def _encode(value: Any, /) -> JSONValue:
                     f"Cannot encode map {value!r} as JSON, "
                     f"duplicate key {key_encoded!r} found (post-encode)."
                 )
-            map_encoded[key_encoded] = _encode(item)
+            map_encoded[key_encoded] = callback(item)
         return map_encoded
     if isinstance(value, (str, int, float, type(None))):
         return value
     raise TypeError(f"Cannot encode {value!r} as JSON.")
 
-def _decode(hint: Any, value: JSONValue, path: str, /) -> Any:
+def _decode(
+        hint: Any, value: JSONValue, path: str, /, *,
+        callback: Callable[[Any, JSONValue, str], Any] | None = None
+) -> Any:
+    # callback
+    if callback is None: callback = _decode
+
+    # typing
     origin, args = get_origin(hint), get_args(hint)
 
     # JSONValue handling
@@ -276,11 +305,11 @@ def _decode(hint: Any, value: JSONValue, path: str, /) -> Any:
         return value
     if origin in (Union, UnionType) and len(args) == 2 and type(None) in args:
         inner = next(arg for arg in args if arg is not type(None))
-        return None if value is None else _decode(inner, value, path)
+        return None if value is None else callback(inner, value, path)
 
     # unpack aliases
     if isinstance(hint, TypeAliasType):
-        return _decode(hint.__value__, value, path)
+        return callback(hint.__value__, value, path)
 
     # special cases
     if isinstance(hint, type):
@@ -298,17 +327,17 @@ def _decode(hint: Any, value: JSONValue, path: str, /) -> Any:
     # structures
     if origin in (dict, Mapping) and len(args) == 2 and args[0] is str and isinstance(value, Mapping):
         if all(isinstance(key, str) for key in value):
-            return {k: _decode(args[1], v, f"{path}[{k!r}]") for k, v in value.items()}
+            return {k: callback(args[1], v, f"{path}[{k!r}]") for k, v in value.items()}
     if isinstance(value, list):
         if origin is list and len(args) == 1:
-            return [_decode(args[0], v, f"{path}[{i}]") for i, v in enumerate(value)]
+            return [callback(args[0], v, f"{path}[{i}]") for i, v in enumerate(value)]
         if origin is tuple:
             if len(args) == 2 and args[1] is Ellipsis:
-                return tuple(_decode(args[0], v, f"{path}[{i}]") for i, v in enumerate(value))
+                return tuple(callback(args[0], v, f"{path}[{i}]") for i, v in enumerate(value))
             if args == ((),) and len(value) == 0:
                 return ()
             if len(value) == len(args):
-                return tuple(_decode(t, value[i], f"{path}[{i}]") for i, t in enumerate(args))
+                return tuple(callback(t, value[i], f"{path}[{i}]") for i, t in enumerate(args))
 
     # primitives
     if hint in (str, int, float, bool, type(None)) and type(value) is hint:

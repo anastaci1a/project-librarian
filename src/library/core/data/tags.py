@@ -8,7 +8,7 @@ from attrs       import frozen, field
 from collections import defaultdict
 from enum        import Enum
 from types       import MappingProxyType
-from typing      import Any, ClassVar, Collection, Iterable, Iterator, KeysView, Mapping, Self, Sequence, TypeIs, cast, override, final
+from typing      import Any, ClassVar, Collection, Iterable, Iterator, KeysView, Mapping, Self, Sequence, TypeIs, cast, final, override
 
 from ..._util.data.serial import SerializableModel, SerializableValue
 from ..._util.file        import JSONValue
@@ -436,7 +436,9 @@ class SerializableModelWithSimpleTags(SerializableModel):
     ) -> JSONValue:
         if isinstance(value, SimpleTags):
             return value.serialize(tag_to_category=tag_to_category)
-        return super()._encode_value(value, **kwargs)
+        return super()._encode_value(
+            value, tag_to_category=tag_to_category, **kwargs
+        )
 
     @override
     @classmethod
@@ -456,7 +458,12 @@ class SerializableModelWithSimpleTags(SerializableModel):
                 )
             except (TypeError, ValueError) as error:
                 raise TypeError(f"{path}: {error}") from error
-        return super()._decode_value(hint, value, path, **kwargs)
+        return super()._decode_value(
+            hint, value, path,
+            tag_category_fallback=tag_category_fallback,
+            tag_to_category=tag_to_category,
+            **kwargs
+        )
 
 
 # tag map typing
@@ -527,12 +534,31 @@ class TagMap[TagMapType: Enum](SerializableModelWithSimpleTags):
             # params:
             ignore_unknown_fields: bool = True,
             tag_category_fallback: str  = Tag.CATEGORY_FALLBACK,
-            tag_to_category: Mapping[str, str] | Tags | None = None
+            tag_to_category: Mapping[str, str] | Tags | None = None,
+            # sys:
+            _type_args: tuple[Any, ...] = ()
     ) -> Self:
         return cls._deserialize(
             serialized,
             ignore_unknown_fields=ignore_unknown_fields,
             skip_none=False,
             tag_category_fallback=tag_category_fallback,
-            tag_to_category=tag_to_category
+            tag_to_category=tag_to_category,
+            _type_args=_type_args
         )
+
+    # tags util
+
+    def get_tag_to_category(
+            self, /, *,
+            # param(s):
+            priority_ordered_list: Sequence[str] | None = None
+    ) -> Mapping[str, str]:
+        return Tags.combine(
+            *self.map.values()
+        ).get_tag_to_category(priority_ordered_list=priority_ordered_list)
+
+    def get_tag_to_categories_cumul(self, /) -> Mapping[str, tuple[str, ...]]:
+        return Tags.combine(
+            *self.map.values()
+        ).get_tag_to_categories_cumul()

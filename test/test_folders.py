@@ -1,7 +1,7 @@
 # dep
 
 # noinspection PyProtectedMember
-from library._util.file import FileSystem
+from library._util.file import FileSystem, JSONFile
 from library.core       import Library
 from library.core.data  import Folder
 
@@ -77,24 +77,36 @@ def test_folders_detach_reload_purge_delete(lib: Library, folders: set[Folder]) 
     )
     print(f"reloaded {amt} folder(s) into the library.")
 
-    lib.folders_detach(*folders)
+    lib.folders_purge(*folders)
 
-    assert len(lib.folders.keys()) == lib_amt_orig
+    assert len(lib.folders) == lib_amt_orig
     assert all(
         not f.uuid in lib.folders
-        and f.path_meta.is_file()
+        and not f.path_meta.is_file()
+        and f.path_root.is_dir()
+        and len(FileSystem.get_children(f.path_root)) == 1
         for f in folders
     )
-    print(f"detached {amt} folder(s) from the library.")
+    print(f"purged {amt} folder(s) from the library.")
 
     lib.rescan()
 
     assert len(lib.folders) == lib_amt_full
-    assert all(
-        f.uuid in lib.folders
-        and f.path_meta.is_file()
-        for f in folders
-    )
+    uuids: set[str] = set()
+    for f in folders:
+        assert f.path_meta.is_file()
+        meta = JSONFile.read(f.path_meta)
+        assert isinstance(meta, dict)
+        assert "uuid" in meta and isinstance(meta["uuid"], str)
+        assert meta["uuid"] != f.uuid
+        assert meta["uuid"] in lib.folders.keys()
+        assert lib.folders[meta["uuid"]].path_root == f.path_root
+        uuids.add(meta["uuid"])
+    folders = {
+        lib.folders[uuid] for uuid in uuids
+    }
+    assert len(uuids) == len(folders) == amt
+
     print(f"rescanned {amt} folder(s) into the library.")
 
     lib.folders_purge(*folders)
