@@ -57,6 +57,10 @@ def test_folders_detach_reload_purge_delete(lib: Library, folders: set[Folder]) 
     lib.folders_detach(*folders)
 
     assert len(lib.folders.keys()) == lib_amt_orig
+    assert all(
+        not f.uuid in lib.folders
+        for f in folders
+    )
     print(f"detached {amt} folder(s) from the library.")
 
     folders = lib.folders_load( # overwrites old folders refs
@@ -66,15 +70,43 @@ def test_folders_detach_reload_purge_delete(lib: Library, folders: set[Folder]) 
 
     assert len(folders) == amt
     assert len(lib.folders) == lib_amt_full
+    assert all(
+        f.uuid in lib.folders
+        and f.path_meta.is_file()
+        for f in folders
+    )
     print(f"reloaded {amt} folder(s) into the library.")
+
+    lib.folders_detach(*folders)
+
+    assert len(lib.folders.keys()) == lib_amt_orig
+    assert all(
+        not f.uuid in lib.folders
+        and f.path_meta.is_file()
+        for f in folders
+    )
+    print(f"detached {amt} folder(s) from the library.")
+
+    lib.rescan()
+
+    assert len(lib.folders) == lib_amt_full
+    assert all(
+        f.uuid in lib.folders
+        and f.path_meta.is_file()
+        for f in folders
+    )
+    print(f"rescanned {amt} folder(s) into the library.")
 
     lib.folders_purge(*folders)
 
     assert len(lib.folders) == lib_amt_orig
-    for f in folders:
-        assert not f.path_meta.is_file()
-        assert f.path_root.is_dir()
-        assert len(FileSystem.get_children(f.path_root)) == 1
+    assert all(
+        not f.uuid in lib.folders
+        and not f.path_meta.is_file()
+        and f.path_root.is_dir()
+        and len(FileSystem.get_children(f.path_root)) == 1
+        for f in folders
+    )
     print(f"purged {amt} folder(s) from the library.")
 
     for f in folders:
