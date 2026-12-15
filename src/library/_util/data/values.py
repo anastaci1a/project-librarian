@@ -9,11 +9,11 @@ from ..file import JSONValue, SomePath
 from .serial import SerializableValue
 
 
-# individual pieces of data
+# impls
 
 class SerializableDateTime(SerializableValue[datetime | str, datetime]):
     @classmethod
-    def now(cls) -> Self:
+    def now(cls, /) -> Self:
         return cls(datetime.now())
 
     @override

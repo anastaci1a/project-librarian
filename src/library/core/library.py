@@ -52,12 +52,3 @@ class Library(FolderCollection):
     # noinspection PyMethodMayBeStatic
     def _meta_get_refreshed(self, meta: Meta, path: Path, /) -> Meta:
         return super()._meta_get_refreshed(meta, path)
-
-
-
-
-
-
-
-
-

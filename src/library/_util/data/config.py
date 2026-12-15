@@ -16,9 +16,7 @@ class Config(SerializableModel):
 
     @classmethod
     def read_write(
-            cls,
-            infile: SomePath,
-            /, *,
+            cls, infile: SomePath, /, *,
             # params:,
             config_provided:          Self | None = None,
             config_create_if_missing: bool,
@@ -74,12 +72,12 @@ class Configurable[T: Config]:
 
     # noinspection PyPep8Naming
     @property
-    def _ConfigType(self) -> type[T]:
+    def _ConfigType(self, /) -> type[T]:
         return cast(type[T], self.__ConfigType)
 
     # init
 
-    def __init_subclass__(cls, **kwargs) -> None:
+    def __init_subclass__(cls, /, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
         for base in get_original_bases(cls):
             if get_origin(base) is Configurable:
@@ -93,12 +91,12 @@ class Configurable[T: Config]:
     # prop/setter
 
     @property
-    def config(self) -> T:
+    def config(self, /) -> T:
         if not hasattr(self, "_Configurable__config"):
             raise AttributeError("Private configuration attribute was not assigned with _set_config.")
         return self.__config
 
-    def _set_config(self, config: T) -> None:
+    def _set_config(self, config: T, /) -> None:
         if hasattr(self, "_Configurable__config"):
             raise AttributeError("Private configuration attribute is a constant and cannot be reassigned.")
         self.__config = config

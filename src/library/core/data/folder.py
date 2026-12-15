@@ -1,7 +1,7 @@
 # dep
 
 from pathlib import Path
-from typing  import Callable, override
+from typing  import Any, Callable, override
 
 from ..._util import FileSystem, WithActiveState, requires_active
 
@@ -44,7 +44,7 @@ class Folder(WithActiveState):
     # sys
 
     @property
-    def __key(self, /) -> tuple:
+    def __key(self, /) -> tuple[Any, ...]:
         return self.is_active, self.uuid, self.name, self.path_root, self.path_meta
 
     @override

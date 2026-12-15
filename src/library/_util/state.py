@@ -46,7 +46,7 @@ def requires_inactive[S: _WithActiveState, **P, R](
 class WithActiveState(_WithActiveState):
     @property
     @override
-    def is_active(self) -> bool:
+    def is_active(self, /) -> bool:
         if not hasattr(self, "_WithActiveState__is_active"):
             # falsey if not assigned
             return False

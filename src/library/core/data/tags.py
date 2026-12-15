@@ -63,22 +63,6 @@ class Tag(SerializableValue[str | tuple[str, str], tuple[str, str]]):
     def tag(self, /) -> str:
         return self.data[1]
 
-    # sys
-
-    @property
-    def __key(self) -> tuple:
-        return self.category, self.tag
-
-    @override
-    def __hash__(self) -> int:
-        return hash(self.__key)
-
-    @override
-    def __eq__(self, other: object) -> bool:
-        if isinstance(other, Tag):
-            return self.__key == other.__key
-        return NotImplemented
-
     # serial
 
     @override
@@ -494,6 +478,7 @@ def _is_tagmap_mapinput_shallow(value: Any, /) -> TypeIs[_TagMap_MapInput_Shallo
 
 def _tagmap_map_converter(
         value: TagMap_MapInput, /, *,
+        # params:
         category_fallback: str = Tag.CATEGORY_FALLBACK,
         tag_to_category: Tags | dict[str, str] | None = None
 ) -> TagMap_MapData:

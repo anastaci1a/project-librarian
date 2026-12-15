@@ -24,8 +24,9 @@ class Ansi(Enum):
 class Cli:
     @staticmethod
     def print_boxed_text(
-            text:  str,
-            chars: str|None = BOX_CHARS_DEFAULT
+            text: str, /, *,
+            # param(s):
+            chars: str | None = BOX_CHARS_DEFAULT
     ) -> str|None:
         if chars is None:
             chars = BOX_CHARS_DEFAULT
@@ -56,12 +57,13 @@ class Cli:
 
     @staticmethod
     def print_title(
-            title: str,
+            title:       str,
             title_chars: str,
-            subtitle: str|None,
-            prompt: str
+            subtitle:    str | None,
+            prompt:      str,
+            /
     ) -> None:
-        title = f"{Cli.print_boxed_text(title, title_chars)}\n\n"
+        title = f"{Cli.print_boxed_text(title, chars=title_chars)}\n\n"
         subtitle = f"{subtitle}\n\n" if subtitle not in (None, "") else ""
 
         input(
@@ -71,24 +73,26 @@ class Cli:
         )
 
     @staticmethod
-    def print_context(context: str|list[str]) -> None:
-        context = ArgParse.str_list(context)
-        print(f"{Ansi.F_ITALIC}{"\n".join(context)}{Ansi.F_RESET}")
+    def print_context(context: str | list[str], /) -> None:
+        context_list = ArgParse.str_list(context)
+        if context_list is None: return
+        print(f"{Ansi.F_ITALIC}{"\n".join(context_list)}{Ansi.F_RESET}")
 
     @staticmethod
-    def print_directive(directive: str|list[str]) -> None:
-        directive = ArgParse.str_list(directive)
-        print(f"{Ansi.F_BOLD}{"\n".join(directive)}{Ansi.F_RESET}")
+    def print_directive(directive: str | list[str], /) -> None:
+        directive_list = ArgParse.str_list(directive)
+        if directive_list is None: return
+        print(f"{Ansi.F_BOLD}{"\n".join(directive_list)}{Ansi.F_RESET}")
 
     @staticmethod
-    def print_list(items: list[str]) -> None:
+    def print_list(items: list[str], /) -> None:
         i_just = len(f"{len(items)}")
         for i, item in enumerate(items):
             i_str = f"{i+1}.".ljust(i_just+1)
             print(f"{i_str} {item}")
 
     @staticmethod
-    def prompt_list(items: list[str], prompt: str) -> int:
+    def prompt_list(items: list[str], prompt: str, /) -> int:
         Cli.print_directive(f"{prompt}\n")
         Cli.print_list(items)
         while True:

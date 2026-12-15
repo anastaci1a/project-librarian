@@ -83,10 +83,10 @@ class Meta(SerializableModelWithSimpleTags):
 
     # meta util
 
-    def get_reset(self) -> Self:
+    def get_reset(self, /) -> Self:
         return type(self)(uuid=self.uuid, name=self.name)
 
-    def get_refreshed(self, root: Path) -> Self:
+    def get_refreshed(self, root: Path, /) -> Self:
         children = FileSystem.get_children(
             root,
             sublevels=5,

@@ -18,14 +18,13 @@ type JSONPrimitive = None | bool | int | float | str
 type JSONValue = JSONPrimitive | list[JSONValue] | dict[str, JSONValue]
 
 
-# generic file/folder utils / data collection
+# basic file/folder utils / data collection
 
 class FileSystem:
     @staticmethod
     def remove_data_file(
-            root: Path,
-            file: Path,
-            /, *,
+            root: Path, file: Path, /, *,
+            # param(s):
             ignore_not_found: bool = True
     ) -> None:
         root = root.resolve()
@@ -48,10 +47,8 @@ class FileSystem:
 
     @classmethod
     def make_valid_subdir_name(
-            cls,
-            root:          SomePath,
-            proposed_name: str,
-            /, *,
+            cls, root: SomePath, proposed_name: str, /, *,
+            # param(s):
             numbering_scheme: str = "%s (%d)"
     ):
         test_name, i = proposed_name, 2
@@ -61,11 +58,11 @@ class FileSystem:
         return test_name
 
     @classmethod
-    def resolve_parents(cls, file: SomePath) -> None:
+    def resolve_parents(cls, file: SomePath, /) -> None:
         Path(file).parent.mkdir(parents=True, exist_ok=True)
 
     @classmethod
-    def get_date_created(cls, file: SomePath) -> datetime:
+    def get_date_created(cls, file: SomePath, /) -> datetime:
         stat, ts = Path(file).stat(), None
         try:
             ts = stat.st_birthtime
@@ -74,13 +71,13 @@ class FileSystem:
         return datetime.fromtimestamp(ts)
 
     @classmethod
-    def get_date_modified(cls, file: SomePath) -> datetime:
+    def get_date_modified(cls, file: SomePath, /) -> datetime:
         return datetime.fromtimestamp(
             Path(file).stat().st_mtime
         )
 
     @staticmethod
-    def get_earliest_date_modified(paths: list[Path]) -> datetime|None:
+    def get_earliest_date_modified(paths: list[Path], /) -> datetime | None:
         ts_earliest = min(
             (path.stat().st_mtime for path in paths),
             default=None
@@ -90,7 +87,7 @@ class FileSystem:
         return datetime.fromtimestamp(ts_earliest)
 
     @staticmethod
-    def get_latest_date_modified(paths: list[Path]) -> datetime|None:
+    def get_latest_date_modified(paths: list[Path], /) -> datetime | None:
         ts_latest = max(
             (path.stat().st_mtime for path in paths),
             default=None
@@ -101,9 +98,8 @@ class FileSystem:
 
     @classmethod
     def get_children(
-            cls,
-            root: SomePath,
-            *,
+            cls, root: SomePath, /, *,
+            # params:
             sublevels:        int  = 1,
             include_root:     bool = True,
             exclude_dotfiles: bool = False,
@@ -142,7 +138,10 @@ class FileSystem:
         return scanned
 
     @staticmethod
-    def get_child_path(root: SomePath, *relatives: SomePath) -> Path:
+    def get_child_path(
+            root: SomePath, /,
+            *relatives: SomePath
+    ) -> Path:
         root = Path(root)
         part = Path(*relatives)
         reserved = os.name == "nt" and any(os.path.isreserved(p) for p in part.parts)
@@ -200,7 +199,7 @@ class JSONFile:
         return json_str
 
     @staticmethod
-    def read(infile: SomePath) -> Any:
+    def read(infile: SomePath, /) -> Any:
         with open(infile, "r") as file:
             json_str = "".join(file.readlines())
         return json.loads(json_str)

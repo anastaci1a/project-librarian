@@ -28,8 +28,8 @@ class FolderCollection(WithActiveState):
 
     # noinspection PyPep8Naming
     @property
-    def _META_GET_REFRESHED(self):
-        def get_refreshed(meta: Meta, path: Path):
+    def _META_GET_REFRESHED(self, /):
+        def get_refreshed(meta: Meta, path: Path, /):
             return self._meta_get_refreshed(
                 meta, path
             )
@@ -38,9 +38,7 @@ class FolderCollection(WithActiveState):
     # constr
 
     def __init__(
-            self,
-            root: SomePath,
-            /, *,
+            self, root: SomePath, /, *,
             # config params:
             config: CollectionConfig | None = None,
             config_create_if_missing:  bool = True,
@@ -529,7 +527,7 @@ class FolderCollection(WithActiveState):
 
     def _rebuild_tags(
             self, /, *,
-            # param(s):
+            # params:
             remove_stale:      bool = False,
             write_config_json: bool = True
     ) -> None:
@@ -547,7 +545,7 @@ class FolderCollection(WithActiveState):
 
     def _recache(
             self, /, *,
-            # param(s):
+            # params:
             write_config_json: bool = True,
             write_cache_json:  bool = True
     ) -> None:
